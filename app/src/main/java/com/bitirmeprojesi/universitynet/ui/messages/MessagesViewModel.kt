@@ -9,6 +9,7 @@ import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
 import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
 import com.bitirmeprojesi.universitynet.data.repository.MessagingRepository
+import com.bitirmeprojesi.universitynet.data.socket.AppSocketManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
@@ -24,6 +25,7 @@ import javax.inject.Inject
 class MessagesViewModel @Inject constructor(
     private val messaging: MessagingRepository,
     private val auth: AuthRepository,
+    private val socket: AppSocketManager,
 ) : ViewModel() {
 
     val myUserId: String = auth.currentUserId().orEmpty()   // mesaj hizalaması (kendi mi?)
@@ -41,7 +43,24 @@ class MessagesViewModel @Inject constructor(
     var errorMessage by mutableStateOf<String?>(null)
         private set
 
-    init { loadRooms() }
+    init {
+        loadRooms()
+        socket.connect()          // kabuk açılınca WS (idempotent). Çıkışta onCleared → disconnect.
+        observeSocket()
+    }
+
+    // Canlı gelen mesaj → yalnız AÇIK odaya ve tekrar değilse ekle (kendi mesajı REST'ten zaten geldi).
+    private fun observeSocket() {
+        viewModelScope.launch {
+            socket.incoming.collect { m ->
+                if (m.roomId == selectedRoom?.id) appendMessage(m)
+            }
+        }
+    }
+
+    private fun appendMessage(m: MessageDto) {
+        if (messages.none { it.id == m.id }) messages = messages + m   // id ile dedup
+    }
 
     fun loadRooms() {
         isLoading = true; errorMessage = null
@@ -81,7 +100,7 @@ class MessagesViewModel @Inject constructor(
         isSending = true; errorMessage = null
         viewModelScope.launch {
             messaging.send(room.id, text)
-                .onSuccess { messages = messages + it }   // kendi mesajı anında görünür
+                .onSuccess { appendMessage(it) }          // kendi mesajı anında (WS yankısı dedup'lanır)
                 .onFailure { errorMessage = it.toMessage() }
             isSending = false
         }
@@ -92,6 +111,10 @@ class MessagesViewModel @Inject constructor(
             auth.logout()
             onDone()
         }
+    }
+
+    override fun onCleared() {
+        socket.disconnect()   // kabuk yok olunca (çıkış) soketi kapat
     }
 }
 

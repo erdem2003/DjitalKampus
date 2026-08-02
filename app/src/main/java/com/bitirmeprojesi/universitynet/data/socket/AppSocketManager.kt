@@ -1,0 +1,96 @@
+package com.bitirmeprojesi.universitynet.data.socket
+
+import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
+import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
+import com.bitirmeprojesi.universitynet.di.NetworkModule
+import com.google.gson.Gson
+import com.google.gson.JsonElement
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Uygulama-geneli tek WebSocket (realtime-gateway). @Singleton → tüm ekranlar aynı soketi paylaşır.
+ * Gönderme YOK (o REST); burası yalnız canlı ALMA: `message.created` → `incoming` SharedFlow.
+ *
+ * Bağlanış: kabuk (öğrenci/öğretmen home) açılınca connect(); çıkışta disconnect(). Admin kullanmaz.
+ * Adres: NetworkModule.BASE_URL (http→ws) + "realtime/ws?token=<access>" (gateway ?token'ı taşır).
+ * realtime bağlanışta kullanıcının odalarını messaging'den çeker → istemci ayrıca abone olmaz.
+ */
+@Singleton
+class AppSocketManager @Inject constructor(
+    private val okHttp: OkHttpClient,
+    private val gson: Gson,
+    private val auth: AuthRepository,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var webSocket: WebSocket? = null
+
+    @Volatile
+    private var active = false   // idempotent connect (çift soket açma)
+
+    private val _incoming = MutableSharedFlow<MessageDto>(extraBufferCapacity = 64)
+    val incoming: SharedFlow<MessageDto> = _incoming.asSharedFlow()
+
+    /** Taze token al → WS aç. Zaten aktifse hiçbir şey yapmaz. */
+    fun connect() {
+        if (active) return
+        active = true
+        scope.launch {
+            val token = runCatching { auth.freshBearer() }.getOrNull()
+                ?.removePrefix("Bearer ")?.trim()
+            if (token.isNullOrBlank()) { active = false; return@launch }
+
+            val wsUrl = NetworkModule.BASE_URL
+                .replace("http://", "ws://")
+                .replace("https://", "wss://") + "realtime/ws?token=" + token
+
+            // WS için ayrı istemci: ping ile canlı tut (idle read-timeout'a takılmasın).
+            val wsClient = okHttp.newBuilder()
+                .pingInterval(20, TimeUnit.SECONDS)
+                .build()
+
+            webSocket = wsClient.newWebSocket(Request.Builder().url(wsUrl).build(), listener)
+        }
+    }
+
+    fun disconnect() {
+        active = false
+        webSocket?.close(1000, "logout")
+        webSocket = null
+    }
+
+    private val listener = object : WebSocketListener() {
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            runCatching {
+                val env = gson.fromJson(text, Envelope::class.java) ?: return
+                if (env.type == "message.created" && env.data != null) {
+                    _incoming.tryEmit(gson.fromJson(env.data, MessageDto::class.java))
+                }
+            }
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            active = false   // MVP: otomatik reconnect yok; sonraki connect() tekrar dener
+        }
+
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            active = false
+        }
+    }
+
+    // Zarf: {"type":"message.created","data":{...MessageDto...}} (realtime birebir bunu gönderir).
+    private data class Envelope(val type: String?, val data: JsonElement?)
+}

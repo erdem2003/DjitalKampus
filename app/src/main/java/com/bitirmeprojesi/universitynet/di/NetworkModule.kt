@@ -27,7 +27,8 @@ object NetworkModule {
 
     // api-gateway = TEK giriş kapısı (REST + WS). Fiziksel telefon → PC'nin LAN IP'si:8000.
     // Yollar servis prefix'iyle: identity/... , academic/... , messaging/... (gateway yönlendirir).
-    private const val BASE_URL = "http://192.168.1.22:8000/"
+    // public: WebSocket adresi (AppSocketManager) da bundan türer → tek kaynak, tek yerde düzenlenir.
+    const val BASE_URL = "http://192.168.1.22:8000/"
 
     // Dev: istek/yanıtı (gövde dahil) loglar. Prod'da BODY → NONE'a çekilmeli (token sızmasın).
     @Provides
