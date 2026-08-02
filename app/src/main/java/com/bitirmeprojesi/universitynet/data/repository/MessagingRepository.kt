@@ -1,0 +1,34 @@
+package com.bitirmeprojesi.universitynet.data.repository
+
+import com.bitirmeprojesi.universitynet.data.network.MessagingApi
+import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
+import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
+import com.bitirmeprojesi.universitynet.data.network.dto.SendMessageRequest
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * messaging-service ile ViewModel arasındaki katman. Result döner (başarı/hata).
+ * Taze token için AuthRepository.freshBearer() → refresh mantığı tek yerde (kopya yok).
+ * DTO'yu doğrudan döndürür (ekstra domain modeli gereksiz — sohbet ekranı DTO'yu kullanır).
+ */
+@Singleton
+class MessagingRepository @Inject constructor(
+    private val api: MessagingApi,
+    private val authRepository: AuthRepository,
+) {
+
+    /** Kullanıcının üye olduğu odalar (sohbetlerim). */
+    suspend fun myRooms(): Result<List<RoomDto>> = call { api.myRooms(it) }
+
+    /** Oda geçmişi (eskiden yeniye). Üye değilse 403 → Result.failure. */
+    suspend fun messages(roomId: String): Result<List<MessageDto>> = call { api.messages(it, roomId) }
+
+    /** Mesaj gönder (kalıcı DB + backend canlı pub/sub yayınlar). Üye değilse 403. */
+    suspend fun send(roomId: String, content: String): Result<MessageDto> =
+        call { api.send(it, roomId, SendMessageRequest(content)) }
+
+    private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {
+        block(authRepository.freshBearer())
+    }
+}

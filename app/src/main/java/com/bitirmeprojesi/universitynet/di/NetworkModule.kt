@@ -2,6 +2,7 @@ package com.bitirmeprojesi.universitynet.di
 
 import com.bitirmeprojesi.universitynet.data.network.AcademicApi
 import com.bitirmeprojesi.universitynet.data.network.IdentityApi
+import com.bitirmeprojesi.universitynet.data.network.MessagingApi
 import com.google.gson.Gson
 import dagger.Module
 import dagger.Provides
@@ -70,4 +71,10 @@ object NetworkModule {
     @Singleton
     fun provideAcademicApi(retrofit: Retrofit): AcademicApi =
         retrofit.create(AcademicApi::class.java)
+
+    // MessagingApi implementasyonu — aynı Retrofit (aynı gateway base URL) üzerinden.
+    @Provides
+    @Singleton
+    fun provideMessagingApi(retrofit: Retrofit): MessagingApi =
+        retrofit.create(MessagingApi::class.java)
 }

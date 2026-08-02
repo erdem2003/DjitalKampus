@@ -52,6 +52,7 @@ class AuthRepository @Inject constructor(
     fun isLoggedIn(): Boolean = tokenStore.isLoggedIn()
     fun currentRole(): String? = tokenStore.role()
     fun currentName(): String? = tokenStore.fullName()   // ekran selamlaması için (yereldeki /me adı)
+    fun currentUserId(): String? = tokenStore.userId()   // sohbet: kendi mesajını hizalamak için
 
     /**
      * Auth'lu servis çağrıları için taze "Bearer <access>". Access dolduysa önce refresh'ler.

@@ -7,18 +7,18 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/**
- * Öğrenci ana ekranının ViewModel'i. Rol'e özgü (admin/öğretmen'den bağımsız).
- * Şimdilik tek işi çıkış; academic bağlanınca "Derslerim" (kayıtlı dersler) burada büyüyecek.
- */
+/** Ayarlar sekmesi: yereldeki kimlik bilgisi (ad/rol) + çıkış. */
 @HiltViewModel
-class StudentHomeViewModel @Inject constructor(
-    private val repo: AuthRepository,
+class SettingsViewModel @Inject constructor(
+    private val auth: AuthRepository,
 ) : ViewModel() {
+
+    val name: String = auth.currentName().orEmpty()
+    val role: String = auth.currentRole().orEmpty()
 
     fun logout(onDone: () -> Unit) {
         viewModelScope.launch {
-            repo.logout()   // best-effort sunucu iptali + kesin yerel temizlik
+            auth.logout()
             onDone()
         }
     }
