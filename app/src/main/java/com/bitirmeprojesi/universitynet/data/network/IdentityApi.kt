@@ -2,6 +2,7 @@ package com.bitirmeprojesi.universitynet.data.network
 
 import com.bitirmeprojesi.universitynet.data.network.dto.LoginRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.RefreshRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.RegisterRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.TokenPair
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
 import retrofit2.Response
@@ -9,6 +10,7 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.Query
 
 /**
  * identity-service'in Retrofit arayüzü. GÖVDE YAZMAYIZ — Retrofit imzalardan üretir.
@@ -35,4 +37,19 @@ interface IdentityApi {
     // Token gerektirir → çağıran "Bearer <access>" verir (elle, interceptor yok).
     @GET("identity/auth/me")
     suspend fun me(@Header("Authorization") bearer: String): UserDto
+
+    // Admin yeni kullanıcı oluşturur (require_admin). 201 → UserDto. 409 e-posta çakışması.
+    @POST("identity/auth/register")
+    suspend fun register(
+        @Header("Authorization") bearer: String,
+        @Body body: RegisterRequest,
+    ): UserDto
+
+    // Kullanıcı listesi (require_admin). ?role=teacher|student|admin ile filtrelenir.
+    // Admin panelde derse öğretmen/öğrenci atarken seçim listesi.
+    @GET("identity/users")
+    suspend fun listUsers(
+        @Header("Authorization") bearer: String,
+        @Query("role") role: String? = null,
+    ): List<UserDto>
 }

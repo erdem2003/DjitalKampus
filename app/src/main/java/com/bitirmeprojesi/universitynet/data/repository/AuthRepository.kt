@@ -51,6 +51,17 @@ class AuthRepository @Inject constructor(
 
     fun isLoggedIn(): Boolean = tokenStore.isLoggedIn()
     fun currentRole(): String? = tokenStore.role()
+    fun currentName(): String? = tokenStore.fullName()   // ekran selamlaması için (yereldeki /me adı)
+
+    /**
+     * Auth'lu servis çağrıları için taze "Bearer <access>". Access dolduysa önce refresh'ler.
+     * Diğer repository'ler (academic vb.) bunu kullanır → refresh mantığı TEK yerde kalır (kopya yok).
+     * Refresh geçersizse fırlatır → çağıran repo Result.failure alır (kullanıcı yeniden login).
+     */
+    suspend fun freshBearer(): String {
+        ensureFreshToken()
+        return bearer()
+    }
 
     // PROAKTİF yenileme (Authenticator yerine): access dolduysa refresh'le ve sakla.
     private suspend fun ensureFreshToken() {

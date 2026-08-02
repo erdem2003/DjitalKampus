@@ -7,7 +7,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.bitirmeprojesi.universitynet.ui.auth.LoginScreen
-import com.bitirmeprojesi.universitynet.ui.home.admin.AdminHomeScreen
+import com.bitirmeprojesi.universitynet.ui.home.admin.AdminShell
 import com.bitirmeprojesi.universitynet.ui.home.student.StudentHomeScreen
 import com.bitirmeprojesi.universitynet.ui.home.teacher.TeacherHomeScreen
 
@@ -61,6 +61,6 @@ fun AppNavHost(startViewModel: StartViewModel = hiltViewModel()) {
 
         composable(Routes.STUDENT_HOME) { StudentHomeScreen(onLoggedOut = toLogin) }
         composable(Routes.TEACHER_HOME) { TeacherHomeScreen(onLoggedOut = toLogin) }
-        composable(Routes.ADMIN_HOME) { AdminHomeScreen(onLoggedOut = toLogin) }
+        composable(Routes.ADMIN_HOME) { AdminShell(onLoggedOut = toLogin) }
     }
 }

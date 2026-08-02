@@ -1,5 +1,6 @@
 package com.bitirmeprojesi.universitynet.di
 
+import com.bitirmeprojesi.universitynet.data.network.AcademicApi
 import com.bitirmeprojesi.universitynet.data.network.IdentityApi
 import com.google.gson.Gson
 import dagger.Module
@@ -25,7 +26,7 @@ object NetworkModule {
 
     // api-gateway = TEK giriş kapısı (REST + WS). Fiziksel telefon → PC'nin LAN IP'si:8000.
     // Yollar servis prefix'iyle: identity/... , academic/... , messaging/... (gateway yönlendirir).
-    private const val BASE_URL = "http://10.95.155.102:8000/"
+    private const val BASE_URL = "http://192.168.1.22:8000/"
 
     // Dev: istek/yanıtı (gövde dahil) loglar. Prod'da BODY → NONE'a çekilmeli (token sızmasın).
     @Provides
@@ -63,4 +64,10 @@ object NetworkModule {
     @Singleton
     fun provideIdentityApi(retrofit: Retrofit): IdentityApi =
         retrofit.create(IdentityApi::class.java)
+
+    // AcademicApi implementasyonu — aynı Retrofit (aynı gateway base URL) üzerinden.
+    @Provides
+    @Singleton
+    fun provideAcademicApi(retrofit: Retrofit): AcademicApi =
+        retrofit.create(AcademicApi::class.java)
 }

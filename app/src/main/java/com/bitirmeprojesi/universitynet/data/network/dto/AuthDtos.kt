@@ -24,3 +24,12 @@ data class TokenPair(
     @SerializedName("refresh_token") val refreshToken: String,
     @SerializedName("token_type") val tokenType: String,
 )
+
+// POST /auth/register gövdesi — admin yeni kullanıcı (öğrenci/öğretmen) oluştururken gönderir.
+// avatar_media_id GÖNDERİLMEZ → backend otomatik null. Yanıt UserDto (password_hash sızmaz).
+data class RegisterRequest(
+    val email: String,
+    val password: String,
+    val role: String,                                    // "student" | "teacher" | "admin"
+    @SerializedName("full_name") val fullName: String,
+)
