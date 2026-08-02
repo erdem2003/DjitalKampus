@@ -1,0 +1,38 @@
+package com.bitirmeprojesi.universitynet.data.network
+
+import com.bitirmeprojesi.universitynet.data.network.dto.LoginRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.RefreshRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.TokenPair
+import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.Header
+import retrofit2.http.POST
+
+/**
+ * identity-service'in Retrofit arayüzü. GÖVDE YAZMAYIZ — Retrofit imzalardan üretir.
+ * Anotasyonlar HTTP'ye eşlenir: @POST/@GET = metod, @Body = istek gövdesi, dönüş tipi = beklenen yanıt.
+ * suspend = coroutine (ağ çağrısı arka planda, ana thread bloklanmaz).
+ * Yollar GATEWAY üzerinden: base (http://.../:8000/) + "identity/auth/..." → gateway identity'ye iletir.
+ *
+ * Auth: Interceptor KULLANMIYORUZ. Token gerektiren uca (/me) Authorization başlığını
+ * @Header ile ELLE veriyoruz (Repository "Bearer <access>" geçer). login/refresh/logout public.
+ */
+interface IdentityApi {
+
+    // Başarılıysa TokenPair döner; 4xx'te HttpException fırlatır → repository yakalar.
+    @POST("identity/auth/login")
+    suspend fun login(@Body body: LoginRequest): TokenPair
+
+    @POST("identity/auth/refresh")
+    suspend fun refresh(@Body body: RefreshRequest): TokenPair
+
+    // 204 No Content döner (gövdesiz) → Response<Unit> ile durumu kontrol ederiz (best-effort).
+    @POST("identity/auth/logout")
+    suspend fun logout(@Body body: RefreshRequest): Response<Unit>
+
+    // Token gerektirir → çağıran "Bearer <access>" verir (elle, interceptor yok).
+    @GET("identity/auth/me")
+    suspend fun me(@Header("Authorization") bearer: String): UserDto
+}
