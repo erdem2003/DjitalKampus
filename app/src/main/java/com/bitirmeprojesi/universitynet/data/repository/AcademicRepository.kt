@@ -9,11 +9,13 @@ import com.bitirmeprojesi.universitynet.data.network.dto.CourseUpdate
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentUpdate
+import com.bitirmeprojesi.universitynet.data.network.dto.DirectoryProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.EnrollmentCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.EnrollmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.FacultyCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.FacultyDto
 import com.bitirmeprojesi.universitynet.data.network.dto.FacultyUpdate
+import com.bitirmeprojesi.universitynet.data.network.dto.MyCourseDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StatsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileUpsert
@@ -38,6 +40,12 @@ class AcademicRepository @Inject constructor(
 
     // ── İstatistik ─────────────────────────────────────────────────────────
     suspend fun stats(): Result<AdminStats> = call { api.stats(it).toDomain() }
+
+    // Token'daki kullanıcının dersleri (Derslerim / Verdiğim Dersler).
+    suspend fun myCourses(): Result<List<MyCourseDto>> = call { api.myCourses(it) }
+
+    // Kim hangi bölümde (Keşfet ekranı — identity rehberiyle user_id'den birleşir).
+    suspend fun directory(): Result<List<DirectoryProfileDto>> = call { api.directory(it) }
 
     // ── Fakülte ───────────────────────────────────────────────────────────
     suspend fun listFaculties(): Result<List<FacultyDto>> = call { api.listFaculties(it) }

@@ -8,11 +8,13 @@ import com.bitirmeprojesi.universitynet.data.network.dto.CourseUpdate
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentUpdate
+import com.bitirmeprojesi.universitynet.data.network.dto.DirectoryProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.EnrollmentCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.EnrollmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.FacultyCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.FacultyDto
 import com.bitirmeprojesi.universitynet.data.network.dto.FacultyUpdate
+import com.bitirmeprojesi.universitynet.data.network.dto.MyCourseDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StatsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileUpsert
@@ -37,6 +39,14 @@ interface AcademicApi {
     // ── İstatistik ────────────────────────────────────────────────────────────
     @GET("academic/stats")
     suspend fun stats(@Header("Authorization") bearer: String): StatsDto
+
+    // Token'daki kullanıcının dersleri (öğrenci=kayıtlı, öğretmen=atalı; admin=boş).
+    @GET("academic/courses/my")
+    suspend fun myCourses(@Header("Authorization") bearer: String): List<MyCourseDto>
+
+    // Kim hangi bölümde (Keşfet ekranı). identity /users/directory ile user_id'den birleşir.
+    @GET("academic/directory")
+    suspend fun directory(@Header("Authorization") bearer: String): List<DirectoryProfileDto>
 
     // ── Fakülte ─────────────────────────────────────────────────────────────
     @GET("academic/faculties")

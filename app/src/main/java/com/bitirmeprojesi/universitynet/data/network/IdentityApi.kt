@@ -52,4 +52,13 @@ interface IdentityApi {
         @Header("Authorization") bearer: String,
         @Query("role") role: String? = null,
     ): List<UserDto>
+
+    // Kullanıcı rehberi (GİRİŞLİ HERKESE açık, admin şartı YOK). DM açmak için kişi seçimi.
+    // Kendini + blokluları hariç tutar. ?q ada göre arama, ?role role filtresi.
+    @GET("identity/users/directory")
+    suspend fun directory(
+        @Header("Authorization") bearer: String,
+        @Query("q") q: String? = null,
+        @Query("role") role: String? = null,
+    ): List<UserDto>
 }

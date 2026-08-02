@@ -99,3 +99,24 @@ data class StudentProfileDto(
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("updated_at") val updatedAt: String,
 )
+
+// GET /academic/courses/my — token'daki kullanıcının dersleri (öğrenci=kayıtlı, öğretmen=atalı).
+// Ders + bölüm + fakülte adıyla zengin (mobil "Derslerim" / "Verdiğim Dersler").
+data class MyCourseDto(
+    val id: String,
+    val code: String,
+    val name: String,
+    @SerializedName("department_id") val departmentId: String,
+    @SerializedName("department_name") val departmentName: String,
+    @SerializedName("faculty_id") val facultyId: String,
+    @SerializedName("faculty_name") val facultyName: String,
+)
+
+// GET /academic/directory — kim hangi bölümde (Keşfet ekranı, identity rehberiyle user_id'den birleşir).
+data class DirectoryProfileDto(
+    @SerializedName("user_id") val userId: String,
+    val role: String,
+    @SerializedName("department_id") val departmentId: String?,
+    @SerializedName("department_name") val departmentName: String?,
+    @SerializedName("faculty_name") val facultyName: String?,
+)

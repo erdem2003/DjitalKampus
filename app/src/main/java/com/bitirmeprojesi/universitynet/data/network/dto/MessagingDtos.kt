@@ -12,9 +12,13 @@ data class RoomDto(
     val id: String,
     val type: String,                                 // course | dm | group
     @SerializedName("course_id") val courseId: String?,   // DM/grup'ta null
-    val name: String,
+    val name: String,                                 // DM'de boş ("") — ad peer_id'den çözülür
     @SerializedName("created_at") val createdAt: String,
+    @SerializedName("peer_id") val peerId: String? = null,  // DM'de karşı kullanıcı; ders/grupta null
 )
+
+// POST /messaging/rooms/dm gövdesi — karşı kullanıcının identity id'si.
+data class DmRequest(@SerializedName("peer_id") val peerId: String)
 
 // GET /rooms/{id}/messages — mesaj. sender_id = identity user_id (isim mobilde çözülür/hizalanır).
 data class MessageDto(

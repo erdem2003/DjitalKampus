@@ -1,6 +1,7 @@
 package com.bitirmeprojesi.universitynet.data.repository
 
 import com.bitirmeprojesi.universitynet.data.network.MessagingApi
+import com.bitirmeprojesi.universitynet.data.network.dto.DmRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SendMessageRequest
@@ -20,6 +21,9 @@ class MessagingRepository @Inject constructor(
 
     /** Kullanıcının üye olduğu odalar (sohbetlerim). */
     suspend fun myRooms(): Result<List<RoomDto>> = call { api.myRooms(it) }
+
+    /** Bir kullanıcıyla DM odası aç-veya-getir (çift başına tek oda; idempotent). */
+    suspend fun openDm(peerId: String): Result<RoomDto> = call { api.openDm(it, DmRequest(peerId)) }
 
     /** Oda geçmişi (eskiden yeniye). Üye değilse 403 → Result.failure. */
     suspend fun messages(roomId: String): Result<List<MessageDto>> = call { api.messages(it, roomId) }

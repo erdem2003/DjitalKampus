@@ -106,7 +106,9 @@ private fun RoomList(viewModel: MessagesViewModel, onLoggedOut: () -> Unit, show
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(viewModel.rooms, key = { it.id }) { r -> RoomRow(r) { viewModel.openRoom(r) } }
+                    items(viewModel.rooms, key = { it.id }) { r ->
+                        RoomRow(r, viewModel.displayName(r)) { viewModel.openRoom(r) }
+                    }
                 }
             }
         }
@@ -114,7 +116,8 @@ private fun RoomList(viewModel: MessagesViewModel, onLoggedOut: () -> Unit, show
 }
 
 @Composable
-private fun RoomRow(room: RoomDto, onClick: () -> Unit) {
+private fun RoomRow(room: RoomDto, title: String, onClick: () -> Unit) {
+    val isDm = room.type == "dm"
     Row(
         Modifier
             .fillMaxWidth()
@@ -127,10 +130,14 @@ private fun RoomRow(room: RoomDto, onClick: () -> Unit) {
         Box(
             Modifier.size(44.dp).background(Brand.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, tint = Brand, modifier = Modifier.size(22.dp)) }
+        ) {
+            // DM'de kişinin baş harfi, ders/grupta sohbet ikonu.
+            if (isDm) Text(title.take(1).uppercase().ifBlank { "?" }, color = Brand, fontWeight = FontWeight.Bold)
+            else Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, tint = Brand, modifier = Modifier.size(22.dp))
+        }
         Spacer(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(room.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Text(roomTypeTr(room.type), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -156,7 +163,7 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
             }
             Column(Modifier.weight(1f)) {
-                Text(room.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Text(viewModel.displayName(room), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
                 Text(roomTypeTr(room.type), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = { viewModel.loadMessages(room.id) }) {

@@ -1,4 +1,4 @@
-package com.bitirmeprojesi.universitynet.ui.home.student
+package com.bitirmeprojesi.universitynet.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -7,7 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** Ayarlar sekmesi: yereldeki kimlik bilgisi (ad/rol) + çıkış. */
+/** Ayarlar sekmesi (öğrenci + öğretmen paylaşır): yereldeki kimlik (ad/rol) + çıkış. */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val auth: AuthRepository,

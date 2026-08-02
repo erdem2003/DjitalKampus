@@ -24,11 +24,14 @@ import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
 import com.bitirmeprojesi.universitynet.ui.home.admin.common.AdminCoral
 import com.bitirmeprojesi.universitynet.ui.home.admin.common.AdminIndigo
@@ -121,7 +125,7 @@ fun KullanicilarScreen(viewModel: KullanicilarViewModel = hiltViewModel()) {
             }
 
             FloatingActionButton(
-                onClick = { showCreate = true },
+                onClick = { viewModel.loadDepartments(); showCreate = true },   // bölümleri tazele
                 containerColor = AdminIndigo,
                 contentColor = Color.White,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
@@ -131,8 +135,9 @@ fun KullanicilarScreen(viewModel: KullanicilarViewModel = hiltViewModel()) {
 
     if (showCreate) {
         CreateUserDialog(
-            onConfirm = { fullName, email, role, password ->
-                viewModel.createUser(fullName, email, role, password)
+            departments = viewModel.departments,
+            onConfirm = { fullName, email, role, password, studentNumber, departmentId ->
+                viewModel.createUser(fullName, email, role, password, studentNumber, departmentId)
                 showCreate = false
             },
             onDismiss = { showCreate = false },
@@ -162,14 +167,22 @@ private fun RoleChip(label: String, selected: Boolean, onClick: () -> Unit) {
 // ── Kullanıcı oluşturma diyaloğu ─────────────────────────────────────────────
 @Composable
 private fun CreateUserDialog(
-    onConfirm: (fullName: String, email: String, role: String, password: String) -> Unit,
+    departments: List<DepartmentDto>,
+    onConfirm: (fullName: String, email: String, role: String, password: String, studentNumber: String?, departmentId: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var fullName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var role by remember { mutableStateOf("student") }
     var password by remember { mutableStateOf("") }
-    val valid = fullName.isNotBlank() && email.isNotBlank() && password.length >= 6
+    var studentNumber by remember { mutableStateOf("") }
+    var departmentId by remember { mutableStateOf<String?>(null) }
+    var deptMenu by remember { mutableStateOf(false) }
+
+    val baseValid = fullName.isNotBlank() && email.isNotBlank() && password.length >= 6
+    // Öğrenci ise numara + bölüm zorunlu (öğrenci sonradan değiştiremez).
+    val studentValid = role != "student" || (studentNumber.isNotBlank() && departmentId != null)
+    val valid = baseValid && studentValid
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -194,6 +207,33 @@ private fun CreateUserDialog(
                     RoleChip("Öğrenci", role == "student") { role = "student" }
                     RoleChip("Öğretmen", role == "teacher") { role = "teacher" }
                 }
+
+                // Öğrenciye özel: öğrenci no + bölüm (oluştururken sabitlenir).
+                if (role == "student") {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = studentNumber, onValueChange = { studentNumber = it },
+                        label = { Text("Öğrenci numarası") }, singleLine = true,
+                        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text("Bölüm", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (departments.isEmpty()) {
+                        Text("Önce Fakülteler'den bölüm oluştur.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    } else {
+                        Box {
+                            OutlinedButton(onClick = { deptMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(departments.firstOrNull { it.id == departmentId }?.name ?: "Bölüm seç")
+                            }
+                            DropdownMenu(expanded = deptMenu, onDismissRequest = { deptMenu = false }) {
+                                departments.forEach { d ->
+                                    DropdownMenuItem(text = { Text(d.name) }, onClick = { departmentId = d.id; deptMenu = false })
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = password, onValueChange = { password = it },
@@ -204,7 +244,16 @@ private fun CreateUserDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = valid, onClick = { onConfirm(fullName.trim(), email.trim(), role, password) }) { Text("Oluştur") }
+            TextButton(
+                enabled = valid,
+                onClick = {
+                    onConfirm(
+                        fullName.trim(), email.trim(), role, password,
+                        if (role == "student") studentNumber.trim() else null,
+                        if (role == "student") departmentId else null,
+                    )
+                },
+            ) { Text("Oluştur") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
     )

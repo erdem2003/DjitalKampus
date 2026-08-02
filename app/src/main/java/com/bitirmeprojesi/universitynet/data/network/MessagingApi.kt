@@ -1,5 +1,6 @@
 package com.bitirmeprojesi.universitynet.data.network
 
+import com.bitirmeprojesi.universitynet.data.network.dto.DmRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SendMessageRequest
@@ -18,6 +19,13 @@ interface MessagingApi {
 
     @GET("messaging/rooms/my")
     suspend fun myRooms(@Header("Authorization") bearer: String): List<RoomDto>
+
+    // Bir kullanıcıyla DM odası aç-veya-getir (çift başına tek oda). Zaten varsa mevcut oda döner.
+    @POST("messaging/rooms/dm")
+    suspend fun openDm(
+        @Header("Authorization") bearer: String,
+        @Body body: DmRequest,
+    ): RoomDto
 
     @GET("messaging/rooms/{id}/messages")
     suspend fun messages(

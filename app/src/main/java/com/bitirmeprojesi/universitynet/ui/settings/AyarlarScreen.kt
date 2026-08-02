@@ -1,7 +1,6 @@
-package com.bitirmeprojesi.universitynet.ui.home.student
+package com.bitirmeprojesi.universitynet.ui.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,7 +32,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 
 private val Brand = Color(0xFF6A5AE0)
 
-/** Ayarlar sekmesi — profil kartı (ad + rol) + çıkış. */
+/** Ayarlar sekmesi — profil kartı (ad + rol) + çıkış. Öğrenci ve öğretmen kabuğu ortak kullanır. */
 @Composable
 fun AyarlarScreen(onLoggedOut: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     Column(Modifier.fillMaxSize().padding(20.dp)) {

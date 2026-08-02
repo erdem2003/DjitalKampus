@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
 import com.bitirmeprojesi.universitynet.data.repository.AcademicRepository
 import com.bitirmeprojesi.universitynet.data.repository.AdminUserRepository
@@ -39,7 +40,21 @@ class KullanicilarViewModel @Inject constructor(
     var createdCredentials by mutableStateOf<CreatedCredentials?>(null)
         private set
 
-    init { loadUsers() }
+    // Öğrenci oluştururken bölüm seçimi için (Fakülteler'de eklenen bölümler).
+    var departments by mutableStateOf<List<DepartmentDto>>(emptyList())
+        private set
+
+    init {
+        loadUsers()
+        loadDepartments()
+    }
+
+    // public: kullanıcı oluştur diyaloğu açılırken çağrılır → yeni bölümler taze gelsin.
+    fun loadDepartments() {
+        viewModelScope.launch {
+            academic.listDepartments().onSuccess { departments = it }
+        }
+    }
 
     fun setFilter(role: String?) {
         roleFilter = role
@@ -56,12 +71,23 @@ class KullanicilarViewModel @Inject constructor(
         }
     }
 
-    /** Öğrenci/öğretmen oluştur. Başarıda kimlik bilgisi kartı açılır (şifre admin'in girdiği düz metin). */
-    fun createUser(fullName: String, email: String, role: String, password: String) {
+    /**
+     * Öğrenci/öğretmen oluştur. Öğrenciyse aynı akışta öğrenci no + bölüm profili de yazılır
+     * (öğrenci bunları değiştiremez — student_profiles yalnız admin, öğrenci tarafında düzenleme yok).
+     * Başarıda kimlik bilgisi kartı açılır (şifre admin'in girdiği düz metin).
+     */
+    fun createUser(
+        fullName: String, email: String, role: String, password: String,
+        studentNumber: String?, departmentId: String?,
+    ) {
         errorMessage = null
         viewModelScope.launch {
             users_.createUser(email = email, password = password, role = role, fullName = fullName)
-                .onSuccess {
+                .onSuccess { created ->
+                    if (role == "student" && !studentNumber.isNullOrBlank()) {
+                        academic.upsertStudentProfile(created.id, studentNumber, departmentId, null)
+                            .onFailure { errorMessage = "Kullanıcı oluştu ama öğrenci no/bölüm kaydedilemedi: ${apiErrorMessage(it)}" }
+                    }
                     createdCredentials = CreatedCredentials(fullName, email, password, role)
                     loadUsers()
                 }
