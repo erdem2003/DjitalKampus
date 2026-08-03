@@ -1,5 +1,6 @@
 package com.bitirmeprojesi.universitynet.data.network
 
+import com.bitirmeprojesi.universitynet.data.network.dto.AvatarUpdateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.LoginRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.RefreshRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.RegisterRequest
@@ -10,6 +11,7 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Query
 
 /**
@@ -37,6 +39,13 @@ interface IdentityApi {
     // Token gerektirir → çağıran "Bearer <access>" verir (elle, interceptor yok).
     @GET("identity/auth/me")
     suspend fun me(@Header("Authorization") bearer: String): UserDto
+
+    // Kullanıcı KENDİ avatarını değiştirir (media_id media-service'ten). Güncel UserDto döner.
+    @PUT("identity/users/me/avatar")
+    suspend fun updateAvatar(
+        @Header("Authorization") bearer: String,
+        @Body body: AvatarUpdateRequest,
+    ): UserDto
 
     // Admin yeni kullanıcı oluşturur (require_admin). 201 → UserDto. 409 e-posta çakışması.
     @POST("identity/auth/register")

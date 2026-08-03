@@ -21,13 +21,20 @@ data class RoomDto(
 data class DmRequest(@SerializedName("peer_id") val peerId: String)
 
 // GET /rooms/{id}/messages — mesaj. sender_id = identity user_id (isim mobilde çözülür/hizalanır).
+// media_id doluysa mesaj medyalı → mobil /media/{id}/raw ile içeriği çeker; media_kind baloncuğu belirler.
 data class MessageDto(
     val id: String,
     @SerializedName("room_id") val roomId: String,
     @SerializedName("sender_id") val senderId: String,
-    val content: String,
+    val content: String?,                                  // medya-only mesajda null
+    @SerializedName("media_id") val mediaId: String? = null,
+    @SerializedName("media_kind") val mediaKind: String? = null,   // image | audio | video | file
     @SerializedName("created_at") val createdAt: String,
 )
 
-// POST /rooms/{id}/messages gövdesi.
-data class SendMessageRequest(val content: String)
+// POST /rooms/{id}/messages gövdesi. Metin ve/veya medya (Gson null alanları göndermez → backend sorunsuz).
+data class SendMessageRequest(
+    val content: String? = null,
+    @SerializedName("media_id") val mediaId: String? = null,
+    @SerializedName("media_kind") val mediaKind: String? = null,
+)

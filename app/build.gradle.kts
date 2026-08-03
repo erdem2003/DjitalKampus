@@ -70,6 +70,15 @@ dependencies {
     implementation("com.squareup.retrofit2:converter-gson:2.9.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
+    //COIL — görsel yükleme (medya mesajı: /media/{id}/raw'dan resmi indirip çizer, auth'lu loader)
+    implementation("io.coil-kt:coil-compose:2.7.0")
+
+    //MEDIA3 (ExoPlayer) — video + ses oynatma. OkHttp datasource ile auth'lu (/media/{id}/raw girişli).
+    val media3 = "1.4.1"
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
+    implementation("androidx.media3:media3-datasource-okhttp:$media3")
+
 
     //Navigation Eklentileri
     val nav_version = "2.8.4"

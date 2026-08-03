@@ -2,6 +2,7 @@ package com.bitirmeprojesi.universitynet.data.repository
 
 import com.bitirmeprojesi.universitynet.data.local.TokenStore
 import com.bitirmeprojesi.universitynet.data.network.IdentityApi
+import com.bitirmeprojesi.universitynet.data.network.dto.AvatarUpdateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.LoginRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.RefreshRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
@@ -39,6 +40,12 @@ class AuthRepository @Inject constructor(
         val me = api.me(bearer())
         tokenStore.saveUser(me.id, me.role, me.fullName)
         me.toDomain()
+    }
+
+    // Kendi avatarını değiştir (media_id önce media-service'e yüklenir → burada identity'ye bildirilir).
+    // Güncel User döner (ekran avatarMediaId'yi tazeler). null → avatarı kaldırır.
+    suspend fun setAvatar(mediaId: String?): Result<User> = runCatching {
+        api.updateAvatar(freshBearer(), AvatarUpdateRequest(mediaId)).toDomain()
     }
 
     // Best-effort: sunucuda refresh'i iptal et (hata olsa da yut), sonra yereli KESİN temizle.

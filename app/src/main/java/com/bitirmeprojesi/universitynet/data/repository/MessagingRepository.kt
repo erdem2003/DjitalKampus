@@ -28,9 +28,14 @@ class MessagingRepository @Inject constructor(
     /** Oda geçmişi (eskiden yeniye). Üye değilse 403 → Result.failure. */
     suspend fun messages(roomId: String): Result<List<MessageDto>> = call { api.messages(it, roomId) }
 
-    /** Mesaj gönder (kalıcı DB + backend canlı pub/sub yayınlar). Üye değilse 403. */
-    suspend fun send(roomId: String, content: String): Result<MessageDto> =
-        call { api.send(it, roomId, SendMessageRequest(content)) }
+    /** Mesaj gönder (metin ve/veya medya). Kalıcı DB + backend canlı pub/sub yayınlar. Üye değilse 403. */
+    suspend fun send(
+        roomId: String,
+        content: String? = null,
+        mediaId: String? = null,
+        mediaKind: String? = null,
+    ): Result<MessageDto> =
+        call { api.send(it, roomId, SendMessageRequest(content, mediaId, mediaKind)) }
 
     private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {
         block(authRepository.freshBearer())

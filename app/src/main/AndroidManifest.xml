@@ -4,6 +4,8 @@
 
     <!-- Ağ çağrıları için (Retrofit/OkHttp) zorunlu -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Sesli mesaj kaydı (mikrofon) — çalışma anında istenir -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
         android:name=".UniversityNetApp"
@@ -28,6 +30,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Kamera fotoğrafı (TakePicture geçici dosya uri'si) + indirilen belgeyi harici uygulamada
+             açmak (ACTION_VIEW) için güvenli içerik sağlayıcı. grantUriPermissions → geçici izin. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

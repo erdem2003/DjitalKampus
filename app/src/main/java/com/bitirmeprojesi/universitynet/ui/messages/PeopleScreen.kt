@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
+import com.bitirmeprojesi.universitynet.ui.common.Avatar
 
 private val Brand = Color(0xFF6A5AE0)
 
@@ -193,12 +194,7 @@ private fun PersonRow(user: UserDto, department: String?, enabled: Boolean, onCl
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(44.dp).background(Brand.copy(alpha = 0.14f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(user.fullName.take(1).uppercase().ifBlank { "?" }, color = Brand, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        }
+        Avatar(user.avatarMediaId, user.fullName, size = 44.dp)
         Spacer(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
             Text(user.fullName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)

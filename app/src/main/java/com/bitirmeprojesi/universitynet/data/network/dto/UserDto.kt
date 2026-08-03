@@ -17,3 +17,6 @@ data class UserDto(
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("updated_at") val updatedAt: String,
 )
+
+// PUT /users/me/avatar gövdesi. mediaId = media-service'e yüklenen görselin id'si (null → kaldır).
+data class AvatarUpdateRequest(@SerializedName("media_id") val mediaId: String?)

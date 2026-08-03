@@ -1,19 +1,30 @@
 package com.bitirmeprojesi.universitynet.di
 
+import android.content.Context
+import coil.ImageLoader
+import com.bitirmeprojesi.universitynet.data.local.TokenStore
 import com.bitirmeprojesi.universitynet.data.network.AcademicApi
 import com.bitirmeprojesi.universitynet.data.network.IdentityApi
+import com.bitirmeprojesi.universitynet.data.network.MediaApi
 import com.bitirmeprojesi.universitynet.data.network.MessagingApi
 import com.google.gson.Gson
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
+import javax.inject.Qualifier
 import javax.inject.Singleton
+
+/** Medya içeriği (/media/{id}/raw) için AUTH'lu OkHttp — ImageLoader + ExoPlayer paylaşır. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class MediaAuthClient
 
 /**
  * Ağ nesnelerini KURAN Hilt modülü.
@@ -29,6 +40,9 @@ object NetworkModule {
     // Yollar servis prefix'iyle: identity/... , academic/... , messaging/... (gateway yönlendirir).
     // public: WebSocket adresi (AppSocketManager) da bundan türer → tek kaynak, tek yerde düzenlenir.
     const val BASE_URL = "http://192.168.1.22:8000/"
+
+    /** Medya içeriğinin URL'i (Coil/oynatıcı bunu çeker). gateway 'media' prefix → media-service /{id}/raw. */
+    fun mediaRawUrl(mediaId: String): String = BASE_URL + "media/$mediaId/raw"
 
     // Dev: istek/yanıtı (gövde dahil) loglar. Prod'da BODY → NONE'a çekilmeli (token sızmasın).
     @Provides
@@ -78,4 +92,43 @@ object NetworkModule {
     @Singleton
     fun provideMessagingApi(retrofit: Retrofit): MessagingApi =
         retrofit.create(MessagingApi::class.java)
+
+    // MediaApi — dosya yükleme (multipart), aynı gateway base URL.
+    @Provides
+    @Singleton
+    fun provideMediaApi(retrofit: Retrofit): MediaApi =
+        retrofit.create(MediaApi::class.java)
+
+    // AUTH'lu OkHttp: /media/{id}/raw girişli → her medya isteğine access token ekle. Ayrı istemci
+    // (log'suz, yalnız auth). Token TokenStore'dan; mesajlar freshBearer ile yüklendiği için render anında
+    // taze. (Kenar durum: access uzun süre önce dolduysa medya 401 alır → sonra sıkı yenileme eklenebilir.)
+    // Hem Coil (ImageLoader) hem ExoPlayer (video/ses) bunu paylaşır.
+    @Provides
+    @Singleton
+    @MediaAuthClient
+    fun provideMediaAuthClient(tokenStore: TokenStore): OkHttpClient =
+        OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val token = tokenStore.accessToken()
+                val request = if (!token.isNullOrBlank()) {
+                    chain.request().newBuilder().header("Authorization", "Bearer $token").build()
+                } else {
+                    chain.request()
+                }
+                chain.proceed(request)
+            }
+            .build()
+
+    // Coil app-default ImageLoader (auth). UniversityNetApp bunu newImageLoader() ile döndürür.
+    @Provides
+    @Singleton
+    fun provideImageLoader(
+        @ApplicationContext context: Context,
+        @MediaAuthClient authClient: OkHttpClient,
+    ): ImageLoader =
+        ImageLoader.Builder(context)
+            .okHttpClient(authClient)
+            .build()
+    // NOT: ExoPlayer datasource'u VM'de @MediaAuthClient OkHttp'den kurulur (@UnstableApi provider'ı
+    // Hilt üretimine sokmamak için) — createPlayer içinde @OptIn(UnstableApi::class).
 }

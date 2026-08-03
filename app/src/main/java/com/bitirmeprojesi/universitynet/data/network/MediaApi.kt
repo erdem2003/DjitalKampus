@@ -1,0 +1,44 @@
+package com.bitirmeprojesi.universitynet.data.network
+
+import com.bitirmeprojesi.universitynet.data.network.dto.MediaDto
+import okhttp3.MultipartBody
+import okhttp3.ResponseBody
+import retrofit2.http.GET
+import retrofit2.http.Header
+import retrofit2.http.Multipart
+import retrofit2.http.POST
+import retrofit2.http.Part
+import retrofit2.http.Path
+import retrofit2.http.Streaming
+
+/**
+ * media-service Retrofit arayüzü (gateway üzerinden). Yükleme multipart 'file'.
+ * İndirme/gösterim REST DEĞİL → Coil doğrudan /media/{id}/raw URL'inden çeker (NetworkModule.mediaRawUrl).
+ * Auth: @Header ile elle (Repository freshBearer).
+ */
+interface MediaApi {
+
+    // Dosya yükle → MediaDto (id = "fiş"). Gateway 'media' prefix'ini soyar → media-service /upload.
+    @Multipart
+    @POST("media/upload")
+    suspend fun upload(
+        @Header("Authorization") bearer: String,
+        @Part file: MultipartBody.Part,
+    ): MediaDto
+
+    // Metadata (ad + MIME) — belgeyi doğru uygulamada açmak için indirmeden önce çekilir.
+    @GET("media/{id}")
+    suspend fun metadata(
+        @Header("Authorization") bearer: String,
+        @Path("id") id: String,
+    ): MediaDto
+
+    // Belge indirme (harici uygulamada açmak için). Görsel/video/ses Coil/ExoPlayer ile çekilir;
+    // bu yalnız 'file' türü içindir. @Streaming → gövdeyi belleğe komple yüklemeden ver.
+    @Streaming
+    @GET("media/{id}/raw")
+    suspend fun download(
+        @Header("Authorization") bearer: String,
+        @Path("id") id: String,
+    ): ResponseBody
+}
