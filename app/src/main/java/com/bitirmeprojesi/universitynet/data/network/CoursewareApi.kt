@@ -2,6 +2,14 @@ package com.bitirmeprojesi.universitynet.data.network
 
 import com.bitirmeprojesi.universitynet.data.network.dto.AssignmentCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.AssignmentDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceQrDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRecordDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRosterDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceScanRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceScanResultDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSessionDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSessionOpenRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.MyAttendanceDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MaterialCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MaterialDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SubmissionCreateRequest
@@ -46,4 +54,29 @@ interface CoursewareApi {
 
     @GET("courseware/assignments/{id}/submissions")
     suspend fun listSubmissions(@Header("Authorization") bearer: String, @Path("id") id: String): List<SubmissionRowDto>
+
+    // QR Yoklama — öğretmen açar/yönetir, öğrenci tarar
+    @GET("courseware/courses/{courseId}/attendance/sessions")
+    suspend fun listAttendanceSessions(@Header("Authorization") bearer: String, @Path("courseId") courseId: String): List<AttendanceSessionDto>
+
+    @POST("courseware/courses/{courseId}/attendance/sessions")
+    suspend fun openAttendanceSession(@Header("Authorization") bearer: String, @Path("courseId") courseId: String, @Body body: AttendanceSessionOpenRequest): AttendanceSessionDto
+
+    @POST("courseware/attendance/sessions/{id}/close")
+    suspend fun closeAttendanceSession(@Header("Authorization") bearer: String, @Path("id") id: String): AttendanceSessionDto
+
+    @GET("courseware/attendance/sessions/{id}/qr")
+    suspend fun attendanceQr(@Header("Authorization") bearer: String, @Path("id") id: String): AttendanceQrDto
+
+    @GET("courseware/attendance/sessions/{id}/records")
+    suspend fun attendanceRecords(@Header("Authorization") bearer: String, @Path("id") id: String): List<AttendanceRecordDto>
+
+    @GET("courseware/attendance/sessions/{id}/roster")
+    suspend fun sessionRoster(@Header("Authorization") bearer: String, @Path("id") id: String): List<AttendanceRosterDto>
+
+    @POST("courseware/attendance/scan")
+    suspend fun scanAttendance(@Header("Authorization") bearer: String, @Body body: AttendanceScanRequest): AttendanceScanResultDto
+
+    @GET("courseware/courses/{courseId}/attendance/my")
+    suspend fun myAttendance(@Header("Authorization") bearer: String, @Path("courseId") courseId: String): List<MyAttendanceDto>
 }

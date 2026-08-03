@@ -3,6 +3,14 @@ package com.bitirmeprojesi.universitynet.data.repository
 import com.bitirmeprojesi.universitynet.data.network.CoursewareApi
 import com.bitirmeprojesi.universitynet.data.network.dto.AssignmentCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.AssignmentDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceQrDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRecordDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRosterDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceScanRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceScanResultDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSessionDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSessionOpenRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.MyAttendanceDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MaterialCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MaterialDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SubmissionCreateRequest
@@ -31,6 +39,22 @@ class CoursewareRepository @Inject constructor(
     suspend fun submit(assignmentId: String, mediaId: String): Result<SubmissionRowDto> =
         call { api.submit(it, assignmentId, SubmissionCreateRequest(mediaId)) }
     suspend fun listSubmissions(assignmentId: String): Result<List<SubmissionRowDto>> = call { api.listSubmissions(it, assignmentId) }
+
+    // ── QR Yoklama ────────────────────────────────────────────────────────────
+    suspend fun listAttendanceSessions(courseId: String): Result<List<AttendanceSessionDto>> =
+        call { api.listAttendanceSessions(it, courseId) }
+    suspend fun openAttendanceSession(courseId: String, title: String?): Result<AttendanceSessionDto> =
+        call { api.openAttendanceSession(it, courseId, AttendanceSessionOpenRequest(title)) }
+    suspend fun closeAttendanceSession(sessionId: String): Result<AttendanceSessionDto> =
+        call { api.closeAttendanceSession(it, sessionId) }
+    suspend fun attendanceQr(sessionId: String): Result<AttendanceQrDto> = call { api.attendanceQr(it, sessionId) }
+    suspend fun attendanceRecords(sessionId: String): Result<List<AttendanceRecordDto>> =
+        call { api.attendanceRecords(it, sessionId) }
+    suspend fun sessionRoster(sessionId: String): Result<List<AttendanceRosterDto>> =
+        call { api.sessionRoster(it, sessionId) }
+    suspend fun scanAttendance(sessionId: String, code: String): Result<AttendanceScanResultDto> =
+        call { api.scanAttendance(it, AttendanceScanRequest(sessionId, code)) }
+    suspend fun myAttendance(courseId: String): Result<List<MyAttendanceDto>> = call { api.myAttendance(it, courseId) }
 
     private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {
         block(authRepository.freshBearer())

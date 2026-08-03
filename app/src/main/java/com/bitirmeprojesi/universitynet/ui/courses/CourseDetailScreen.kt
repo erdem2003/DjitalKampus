@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,12 +25,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
@@ -70,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.bitirmeprojesi.universitynet.ui.courses.attendance.AttendanceScreen
 import com.bitirmeprojesi.universitynet.data.network.dto.AssignmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MaterialDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MyCourseDto
@@ -87,7 +92,14 @@ import java.time.ZoneId
 fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: CoursewareViewModel = hiltViewModel()) {
     LaunchedEffect(course.id) { viewModel.start(course.id) }
     val context = LocalContext.current
-    var tab by remember { mutableStateOf(0) }
+    // null = hub (3 kart); "materials"/"assignments"/"attendance" = ilgili bölüm tam ekran.
+    var section by remember { mutableStateOf<String?>(null) }
+
+    // Yoklama kendi tam ekranı (QR üret/oku). Geri dönünce kart özeti tazelensin.
+    if (section == "attendance") {
+        AttendanceScreen(course = course, onBack = { section = null; viewModel.load() })
+        return
+    }
 
     // İndirilen dosyayı harici uygulamada aç (ACTION_VIEW).
     LaunchedEffect(viewModel.fileToOpen) {
@@ -143,16 +155,20 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
                 Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri") }
+                IconButton(onClick = { if (section == null) onBack() else section = null }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
+                }
                 Column(Modifier.weight(1f)) {
                     Text("${course.code} · ${course.name}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                    Text("${course.facultyName} · ${course.departmentName}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        when (section) {
+                            "materials" -> "Materyaller"
+                            "assignments" -> "Ödevler"
+                            else -> "${course.facultyName} · ${course.departmentName}"
+                        },
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-            }
-
-            TabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Materyaller") })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Ödevler") })
             }
 
             viewModel.error?.let { msg ->
@@ -166,9 +182,10 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
 
             Box(Modifier.fillMaxSize()) {
                 when {
-                    viewModel.isLoading && viewModel.materials.isEmpty() && viewModel.assignments.isEmpty() ->
+                    viewModel.isLoading && section != null && viewModel.materials.isEmpty() && viewModel.assignments.isEmpty() ->
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.Center))
-                    tab == 0 -> MaterialsTab(viewModel)
+                    section == null -> CourseHub(viewModel) { section = it }
+                    section == "materials" -> MaterialsTab(viewModel)
                     else -> AssignmentsTab(
                         viewModel,
                         pendingSubmissions = pendingSubmissions,
@@ -180,14 +197,14 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
             }
         }
 
-        // Öğretmen/admin: ekleme FAB'ı
-        if (viewModel.canManage) {
+        // Öğretmen/admin: ekleme FAB'ı (yalnız materyal/ödev bölümünde)
+        if (viewModel.canManage && (section == "materials" || section == "assignments")) {
             ExtendedFloatingActionButton(
                 onClick = {
-                    if (tab == 0) materialPicker.launch(arrayOf("*/*")) else showCreateAssignment = true
+                    if (section == "materials") materialPicker.launch(arrayOf("*/*")) else showCreateAssignment = true
                 },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text(if (tab == 0) "Materyal" else "Ödev") },
+                text = { Text(if (section == "materials") "Materyal" else "Ödev") },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = Color.White,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
@@ -221,6 +238,44 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
     // Öğretmen teslim takip paneli
     viewModel.submissionsFor?.let { asg ->
         SubmissionsDialog(viewModel, asg, onDismiss = viewModel::closeSubmissions)
+    }
+}
+
+// ── Hub: 3 kart (Materyaller / Ödevler / Yoklama) ────────────────────────────
+@Composable
+private fun CourseHub(viewModel: CoursewareViewModel, onOpen: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        HubCard(Icons.Filled.Description, "Materyaller", "${viewModel.materials.size} materyal", Color(0xFF3949AB)) { onOpen("materials") }
+        HubCard(Icons.Filled.Assignment, "Ödevler", "${viewModel.assignments.size} ödev", Color(0xFF00897B)) { onOpen("assignments") }
+        HubCard(Icons.Filled.QrCode2, "Yoklama", viewModel.attendanceSummary ?: "Yoklama", Color(0xFFE65100)) { onOpen("attendance") }
+    }
+}
+
+@Composable
+private fun HubCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onClick).padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(accent.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
+        }
+        Spacer(Modifier.size(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

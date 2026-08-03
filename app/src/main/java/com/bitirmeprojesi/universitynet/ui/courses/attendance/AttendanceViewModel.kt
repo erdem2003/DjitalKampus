@@ -1,0 +1,233 @@
+package com.bitirmeprojesi.universitynet.ui.courses.attendance
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceQrDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRecordDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRosterDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSessionDto
+import com.bitirmeprojesi.universitynet.data.network.dto.MyAttendanceDto
+import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
+import com.bitirmeprojesi.universitynet.data.repository.CoursewareRepository
+import com.bitirmeprojesi.universitynet.data.repository.DirectoryRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import retrofit2.HttpException
+import java.io.IOException
+import javax.inject.Inject
+
+/**
+ * QR yoklama — TEK ViewModel, iki rol.
+ *
+ * Öğretmen: oturum aç (Hafta 1...) → sunucudan ~refresh_in sn'de bir yeni KOD çek → QR yenilenir
+ *   (kod HMAC, sunucuda üretilir; istemci secret'i görmez) + katılanları canlı listele → Bitir.
+ * Öğrenci: kamerayla QR oku → "uninet-att:<session>:<code>" ayrıştır → /scan → sonuç.
+ */
+@HiltViewModel
+class AttendanceViewModel @Inject constructor(
+    private val courseware: CoursewareRepository,
+    private val directory: DirectoryRepository,
+    auth: AuthRepository,
+) : ViewModel() {
+
+    val role: String = auth.currentRole().orEmpty()
+    val canManage: Boolean = role == "teacher" || role == "admin"
+
+    private var courseId: String = ""
+
+    // ── Ortak ───────────────────────────────────────────────────────────────
+    var error by mutableStateOf<String?>(null)
+        private set
+    var working by mutableStateOf(false)
+        private set
+
+    fun clearError() { error = null }
+
+    // ── Öğretmen tarafı ───────────────────────────────────────────────────────
+    var sessions by mutableStateOf<List<AttendanceSessionDto>>(emptyList())
+        private set
+    var activeSession by mutableStateOf<AttendanceSessionDto?>(null)   // canlı yürüyen oturum
+        private set
+    var currentQr by mutableStateOf<AttendanceQrDto?>(null)            // o anki QR (polling ile yenilenir)
+        private set
+    var records by mutableStateOf<List<AttendanceRecordDto>>(emptyList())
+        private set
+    var namesById by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
+    private var pollJob: Job? = null
+
+    fun start(courseId: String) {
+        if (this.courseId == courseId) return
+        this.courseId = courseId
+        if (canManage) loadSessions() else loadMyAttendance()
+    }
+
+    fun loadSessions() {
+        viewModelScope.launch {
+            courseware.listAttendanceSessions(courseId)
+                .onSuccess { sessions = it }
+                .onFailure { error = it.toMessage() }
+        }
+    }
+
+    /** Yeni oturum aç (başlık opsiyonel) → hemen canlı QR akışını başlat. */
+    fun openSession(title: String?) {
+        if (working) return
+        working = true; error = null
+        viewModelScope.launch {
+            courseware.openAttendanceSession(courseId, title?.trim()?.ifBlank { null })
+                .onSuccess { s -> activeSession = s; records = emptyList(); startPolling(s.id); loadSessions() }
+                .onFailure { error = it.toMessage() }
+            working = false
+        }
+    }
+
+    /** Zaten açık bir oturumu (listeden) yeniden yürüt — QR akışını sürdür. */
+    fun resumeSession(session: AttendanceSessionDto) {
+        if (!session.isOpen) return
+        activeSession = session; records = emptyList(); startPolling(session.id)
+    }
+
+    /** Canlı QR döngüsü: kodu çek → katılanları çek → refresh_in kadar bekle → tekrar. */
+    private fun startPolling(sessionId: String) {
+        pollJob?.cancel()
+        pollJob = viewModelScope.launch {
+            while (isActive) {
+                val qr = courseware.attendanceQr(sessionId).getOrNull()
+                if (qr != null) currentQr = qr
+                courseware.attendanceRecords(sessionId).onSuccess { records = it }
+                ensureNames()
+                val wait = (qr?.refreshIn ?: 10).coerceIn(1, 10)
+                delay(wait * 1000L)
+            }
+        }
+    }
+
+    fun closeSession() {
+        val s = activeSession ?: return
+        pollJob?.cancel(); pollJob = null
+        viewModelScope.launch {
+            courseware.closeAttendanceSession(s.id)
+                .onSuccess { activeSession = null; currentQr = null; loadSessions() }
+                .onFailure { error = it.toMessage() }
+        }
+    }
+
+    // ── Öğretmen: oturum detayı (roster) ──────────────────────────────────────
+    // Bir oturuma dokununca: dersin TÜM öğrencileri + katıldı mı (katılanlar önce, gelmeyen = ✗).
+    var rosterSession by mutableStateOf<AttendanceSessionDto?>(null)   // açık roster detayı (null → liste)
+        private set
+    var roster by mutableStateOf<List<AttendanceRosterDto>>(emptyList())
+        private set
+    var loadingRoster by mutableStateOf(false)
+        private set
+
+    val rosterAttended: Int get() = roster.count { it.attended }
+
+    /** Listeden bir oturuma dokunulunca detayını (kim katıldı / kim gelmedi) çek. */
+    fun openRoster(session: AttendanceSessionDto) {
+        rosterSession = session; roster = emptyList(); loadingRoster = true
+        viewModelScope.launch {
+            courseware.sessionRoster(session.id)
+                .onSuccess { roster = it }
+                .onFailure { error = it.toMessage() }
+            ensureNames()
+            loadingRoster = false
+        }
+    }
+
+    /** Detaydan listeye dön. */
+    fun closeRoster() { rosterSession = null; roster = emptyList() }
+
+    /** Katılan öğrenci adlarını rehberden bir kez çöz (bounded context: ad messaging/courseware'de değil). */
+    private suspend fun ensureNames() {
+        if (namesById.isNotEmpty()) return
+        directory.directory().onSuccess { users -> namesById = users.associate { it.id to it.fullName } }
+    }
+
+    fun nameFor(userId: String): String = namesById[userId] ?: "Öğrenci ${userId.take(6)}"
+
+    // ── Öğrenci tarafı ──────────────────────────────────────────────────────
+    var myAttendance by mutableStateOf<List<MyAttendanceDto>>(emptyList())   // hafta hafta devamsızlık
+        private set
+    var loadingMine by mutableStateOf(false)
+        private set
+    var scanMode by mutableStateOf(false)                   // false = devamsızlık listesi, true = kamera
+        private set
+
+    var scanning by mutableStateOf(true)                    // kamera aktif mi (scanMode içinde)
+        private set
+    var scanResult by mutableStateOf<String?>(null)         // sonuç mesajı (başarı/başarısızlık)
+        private set
+    var scanSuccess by mutableStateOf(false)
+        private set
+    private var lastAttempt = 0L
+
+    val attendedCount: Int get() = myAttendance.count { it.attended }
+    val hasOpenSession: Boolean get() = myAttendance.any { it.isOpen }
+
+    fun loadMyAttendance() {
+        loadingMine = true
+        viewModelScope.launch {
+            courseware.myAttendance(courseId).onSuccess { myAttendance = it }.onFailure { error = it.toMessage() }
+            loadingMine = false
+        }
+    }
+
+    /** "QR Tara" → kamerayı aç. */
+    fun startScan() { scanResult = null; scanSuccess = false; scanning = true; lastAttempt = 0L; scanMode = true }
+
+    /** Sonuç ekranından "Tamam" → listeye dön + devamsızlığı tazele (yeni katılım görünsün). */
+    fun finishScan() { scanMode = false; scanResult = null; scanSuccess = false; loadMyAttendance() }
+
+    /** ML Kit her karede QR bulunca çağrılır. Aynı taramayı boğmamak için ~1.5 sn kısıtlanır. */
+    fun onQrDetected(raw: String) {
+        val now = System.currentTimeMillis()
+        if (!scanning || working || now - lastAttempt < 1500) return
+        val parts = raw.split(":")
+        if (parts.size != 3 || parts[0] != "uninet-att") return   // bizim QR değil → yok say
+        lastAttempt = now
+        working = true
+        viewModelScope.launch {
+            courseware.scanAttendance(parts[1], parts[2])
+                .onSuccess { r ->
+                    scanning = false; scanSuccess = true
+                    scanResult = if (r.already) "Yoklamanız zaten alınmıştı ✓" else "Yoklamanız alındı ✓"
+                }
+                .onFailure { e ->
+                    // 400 = kod tazelendi/geçersiz → geçici, kamerayı AÇIK tut (bir sonraki kare denesin).
+                    // Diğerleri (403 kayıtsız, 404, ağ) → dur ve hatayı göster.
+                    if ((e as? HttpException)?.code() != 400) {
+                        scanning = false; scanSuccess = false; scanResult = e.toMessage()
+                    }
+                }
+            working = false
+        }
+    }
+
+    /** Sonuç ekranından "tekrar dene" → kamerayı yeniden aç. */
+    fun rescan() { scanResult = null; scanSuccess = false; scanning = true; lastAttempt = 0L }
+
+    override fun onCleared() {
+        pollJob?.cancel()
+    }
+}
+
+private fun Throwable.toMessage(): String = when (this) {
+    is HttpException -> when (code()) {
+        400 -> "QR geçersiz veya süresi doldu. Tekrar okut."
+        401 -> "Oturum süresi doldu. Tekrar giriş yap."
+        403 -> "Bu dersin öğrencisi değilsin ya da yetkin yok."
+        404 -> "Yoklama bulunamadı."
+        else -> "Sunucu hatası (${code()})."
+    }
+    is IOException -> "Sunucuya ulaşılamadı. Bağlantını kontrol et."
+    else -> "Bir hata oluştu."
+}

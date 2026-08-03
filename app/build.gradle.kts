@@ -92,6 +92,17 @@ dependencies {
     implementation(libs.androidx.hilt.navigation.compose)
 
 
+    //QR YOKLAMA
+    // Öğretmen: koddan QR ÜRET (ZXing core → BitMatrix → Bitmap; sadece core, hafif)
+    implementation("com.google.zxing:core:3.5.3")
+    // Öğrenci: QR OKU — ML Kit (offline) + CameraX (canlı önizleme/analiz)
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    val camerax = "1.3.4"
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
+
+
   
 
 

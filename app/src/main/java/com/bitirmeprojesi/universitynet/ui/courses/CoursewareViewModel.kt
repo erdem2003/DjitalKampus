@@ -58,6 +58,10 @@ class CoursewareViewModel @Inject constructor(
     var isWorking by mutableStateOf(false)   // yükleme/oluşturma/teslim sürüyor
         private set
 
+    // Yoklama kartı özeti (hub): öğrenci → "8/10 katıldın", öğretmen → "3 yoklama".
+    var attendanceSummary by mutableStateOf<String?>(null)
+        private set
+
     // Dosya açma (indir→FileProvider→ACTION_VIEW ekranda)
     var fileToOpen by mutableStateOf<Uri?>(null)
         private set
@@ -92,7 +96,22 @@ class CoursewareViewModel @Inject constructor(
         viewModelScope.launch {
             courseware.listMaterials(courseId).onSuccess { materials = it }.onFailure { error = it.toMessage() }
             courseware.listAssignments(courseId).onSuccess { assignments = it }.onFailure { error = it.toMessage() }
+            loadAttendanceSummary()
             isLoading = false
+        }
+    }
+
+    /** Hub'daki Yoklama kartı için özet metni (rol'e göre). Hata olursa kart yine çalışır (özet null). */
+    private suspend fun loadAttendanceSummary() {
+        if (role == "student") {
+            courseware.myAttendance(courseId).onSuccess { rows ->
+                val attended = rows.count { it.attended }
+                attendanceSummary = if (rows.isEmpty()) "Henüz yoklama yok" else "$attended/${rows.size} katıldın"
+            }
+        } else {
+            courseware.listAttendanceSessions(courseId).onSuccess { list ->
+                attendanceSummary = if (list.isEmpty()) "Yoklama başlat" else "${list.size} yoklama"
+            }
         }
     }
 

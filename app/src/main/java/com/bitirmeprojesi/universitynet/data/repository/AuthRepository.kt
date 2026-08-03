@@ -7,6 +7,8 @@ import com.bitirmeprojesi.universitynet.data.network.dto.LoginRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.RefreshRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
 import com.bitirmeprojesi.universitynet.domain.model.User
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,6 +26,11 @@ class AuthRepository @Inject constructor(
     private val api: IdentityApi,          // sadece BURAYA inject edilir (ViewModel'e değil)
     private val tokenStore: TokenStore,
 ) {
+
+    // Refresh'i serialize eder: Sohbetler gibi ekranlar açılınca aynı anda birçok çağrı
+    // freshBearer() ister; kilit olmadan hepsi AYNI refresh token'la /refresh atar → backend
+    // rotation (tek kullanımlık) birini kabul eder, kalanlara 401 verir ("Sohbetler'e basınca 401").
+    private val refreshMutex = Mutex()
 
     // login → token'ları kaydet → taze token'la /me → kullanıcıyı kaydet → User döner.
     suspend fun login(email: String, password: String): Result<User> = runCatching {
@@ -72,11 +79,16 @@ class AuthRepository @Inject constructor(
     }
 
     // PROAKTİF yenileme (Authenticator yerine): access dolduysa refresh'le ve sakla.
+    // Mutex + kilit-içi TEKRAR kontrol (double-checked locking): eşzamanlı çağrılardan yalnız
+    // İLKİ refresh atar; kilidi sonra alanlar taze token'ı görüp /refresh atmadan çıkar → stampede yok.
     private suspend fun ensureFreshToken() {
-        if (!tokenStore.isAccessTokenExpired()) return           // hâlâ geçerliyse dokunma
-        val refresh = tokenStore.refreshToken() ?: return        // refresh yoksa yapacak bir şey yok
-        val tokens = api.refresh(RefreshRequest(refresh))        // geçersizse fırlatır → me() Result.failure
-        tokenStore.updateTokens(tokens.accessToken, tokens.refreshToken)
+        if (!tokenStore.isAccessTokenExpired()) return           // hâlâ geçerliyse kilide hiç girme (hızlı yol)
+        refreshMutex.withLock {
+            if (!tokenStore.isAccessTokenExpired()) return       // ilk giren yeniledi → kalanlar burada çıkar
+            val refresh = tokenStore.refreshToken() ?: return    // refresh yoksa yapacak bir şey yok
+            val tokens = api.refresh(RefreshRequest(refresh))    // geçersizse fırlatır → çağıran Result.failure
+            tokenStore.updateTokens(tokens.accessToken, tokens.refreshToken)
+        }
     }
 
     private fun bearer(): String = "Bearer ${tokenStore.accessToken().orEmpty()}"
