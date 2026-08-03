@@ -1,15 +1,70 @@
-*.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
+# ─────────────────────────────────────────────────────────────
+# Android / Gradle / Kotlin — UniversityNet mobil
+# ─────────────────────────────────────────────────────────────
+
+# Gradle
+.gradle/
+build/
 /build
 /captures
-.externalNativeBuild
-.cxx
+# (wrapper JAR'ı commit'lenir — projeyi herkes aynı Gradle ile derlesin)
+!gradle/wrapper/gradle-wrapper.jar
+
+# Kotlin derleyici önbelleği
+.kotlin/
+
+# Yerel yapılandırma (SDK yolu vb. — makineye özel, ASLA commit'lenmez)
 local.properties
+
+# Android Studio / IntelliJ (proje ayarlarının çoğu makineye/kullanıcıya özel)
+*.iml
+.idea/caches/
+.idea/libraries/
+.idea/modules.xml
+.idea/workspace.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+.idea/deploymentTargetSelector.xml
+.idea/deploymentTargetDropDown.xml
+.idea/misc.xml
+.idea/gradle.xml
+.idea/*.iml
+
+# NDK / native
+.externalNativeBuild/
+.cxx/
+
+# ─────────────────────────────────────────────────────────────
+# İMZALAMA / SIRLAR — repoya KESİNLİKLE girmemeli
+# ─────────────────────────────────────────────────────────────
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+secrets.properties
+*.p12
+# FCM/Firebase eklenirse (sır içerir):
+google-services.json
+
+# ─────────────────────────────────────────────────────────────
+# Çıktılar / geçici
+# ─────────────────────────────────────────────────────────────
+*.apk
+*.aab
+*.ap_
+*.dex
+release/
+app/release/
+*.log
+*.hprof
+
+# İşletim sistemi
+.DS_Store
+Thumbs.db
+
+# Lint / rapor
+/reports/
+lint-results*.html
+lint-results*.xml
+
+CLAUDE.md
