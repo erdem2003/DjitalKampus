@@ -1,5 +1,6 @@
 package com.bitirmeprojesi.universitynet.data.socket
 
+import com.bitirmeprojesi.universitynet.data.network.dto.FeedItemDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
 import com.bitirmeprojesi.universitynet.di.NetworkModule
@@ -44,6 +45,10 @@ class AppSocketManager @Inject constructor(
     private val _incoming = MutableSharedFlow<MessageDto>(extraBufferCapacity = 64)
     val incoming: SharedFlow<MessageDto> = _incoming.asSharedFlow()
 
+    // Canlı feed: yeni içerik (gateway HEDEFLEMEYE UYAN sokete gönderir → geleni doğrudan listeye ekle).
+    private val _feedIncoming = MutableSharedFlow<FeedItemDto>(extraBufferCapacity = 32)
+    val feedIncoming: SharedFlow<FeedItemDto> = _feedIncoming.asSharedFlow()
+
     /** Taze token al → WS aç. Zaten aktifse hiçbir şey yapmaz. */
     fun connect() {
         if (active) return
@@ -76,8 +81,9 @@ class AppSocketManager @Inject constructor(
         override fun onMessage(webSocket: WebSocket, text: String) {
             runCatching {
                 val env = gson.fromJson(text, Envelope::class.java) ?: return
-                if (env.type == "message.created" && env.data != null) {
-                    _incoming.tryEmit(gson.fromJson(env.data, MessageDto::class.java))
+                when (env.type) {
+                    "message.created" -> env.data?.let { _incoming.tryEmit(gson.fromJson(it, MessageDto::class.java)) }
+                    "feed.created" -> env.data?.let { _feedIncoming.tryEmit(gson.fromJson(it, FeedItemDto::class.java)) }
                 }
             }
         }

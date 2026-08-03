@@ -90,12 +90,14 @@ data class StudentProfileUpsert(                // PUT /students/{id}/profile
     @SerializedName("student_number") val studentNumber: String,
     @SerializedName("department_id") val departmentId: String? = null,
     @SerializedName("entry_year") val entryYear: Int? = null,
+    @SerializedName("class_year") val classYear: Int? = null,     // 1..8 sınıf (feed hedeflemesi)
 )
 data class StudentProfileDto(
     @SerializedName("user_id") val userId: String,
     @SerializedName("student_number") val studentNumber: String,
     @SerializedName("department_id") val departmentId: String? = null,
     @SerializedName("entry_year") val entryYear: Int? = null,
+    @SerializedName("class_year") val classYear: Int? = null,
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("updated_at") val updatedAt: String,
 )

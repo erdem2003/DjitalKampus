@@ -4,6 +4,8 @@ import android.content.Context
 import coil.ImageLoader
 import com.bitirmeprojesi.universitynet.data.local.TokenStore
 import com.bitirmeprojesi.universitynet.data.network.AcademicApi
+import com.bitirmeprojesi.universitynet.data.network.CoursewareApi
+import com.bitirmeprojesi.universitynet.data.network.FeedApi
 import com.bitirmeprojesi.universitynet.data.network.IdentityApi
 import com.bitirmeprojesi.universitynet.data.network.MediaApi
 import com.bitirmeprojesi.universitynet.data.network.MessagingApi
@@ -98,6 +100,18 @@ object NetworkModule {
     @Singleton
     fun provideMediaApi(retrofit: Retrofit): MediaApi =
         retrofit.create(MediaApi::class.java)
+
+    // FeedApi — duyuru/anket/etkinlik akışı, aynı gateway base URL.
+    @Provides
+    @Singleton
+    fun provideFeedApi(retrofit: Retrofit): FeedApi =
+        retrofit.create(FeedApi::class.java)
+
+    // CoursewareApi — materyal/ödev/teslim, aynı gateway base URL.
+    @Provides
+    @Singleton
+    fun provideCoursewareApi(retrofit: Retrofit): CoursewareApi =
+        retrofit.create(CoursewareApi::class.java)
 
     // AUTH'lu OkHttp: /media/{id}/raw girişli → her medya isteğine access token ekle. Ayrı istemci
     // (log'suz, yalnız auth). Token TokenStore'dan; mesajlar freshBearer ile yüklendiği için render anında

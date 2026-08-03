@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.SpaceDashboard
 import androidx.compose.material3.Icon
@@ -21,6 +22,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.bitirmeprojesi.universitynet.ui.home.HomeScreen
 import com.bitirmeprojesi.universitynet.ui.home.admin.dersler.DerslerScreen
 import com.bitirmeprojesi.universitynet.ui.home.admin.kullanicilar.KullanicilarScreen
 import com.bitirmeprojesi.universitynet.ui.home.admin.yapi.YapiScreen
@@ -29,6 +31,7 @@ import com.bitirmeprojesi.universitynet.ui.home.admin.yapi.YapiScreen
 private data class AdminTab(val route: String, val label: String, val icon: ImageVector)
 
 private val adminTabs = listOf(
+    AdminTab("akis", "Akış", Icons.Outlined.Campaign),
     AdminTab("pano", "Pano", Icons.Outlined.SpaceDashboard),
     AdminTab("yapi", "Fakülteler", Icons.Outlined.AccountBalance),
     AdminTab("dersler", "Dersler", Icons.AutoMirrored.Outlined.MenuBook),
@@ -68,9 +71,10 @@ fun AdminShell(onLoggedOut: () -> Unit) {
     ) { padding ->
         NavHost(
             navController = nav,
-            startDestination = "pano",
+            startDestination = "akis",
             modifier = Modifier.padding(padding),
         ) {
+            composable("akis") { HomeScreen() }   // feed: duyuru/anket/etkinlik + "İçerik" (admin canPost)
             composable("pano") { AdminHomeScreen(onLoggedOut = onLoggedOut) }
             composable("yapi") { YapiScreen() }
             composable("dersler") { DerslerScreen() }

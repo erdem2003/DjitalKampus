@@ -136,8 +136,8 @@ fun KullanicilarScreen(viewModel: KullanicilarViewModel = hiltViewModel()) {
     if (showCreate) {
         CreateUserDialog(
             departments = viewModel.departments,
-            onConfirm = { fullName, email, role, password, studentNumber, departmentId ->
-                viewModel.createUser(fullName, email, role, password, studentNumber, departmentId)
+            onConfirm = { fullName, email, role, password, studentNumber, departmentId, classYear ->
+                viewModel.createUser(fullName, email, role, password, studentNumber, departmentId, classYear)
                 showCreate = false
             },
             onDismiss = { showCreate = false },
@@ -168,7 +168,7 @@ private fun RoleChip(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun CreateUserDialog(
     departments: List<DepartmentDto>,
-    onConfirm: (fullName: String, email: String, role: String, password: String, studentNumber: String?, departmentId: String?) -> Unit,
+    onConfirm: (fullName: String, email: String, role: String, password: String, studentNumber: String?, departmentId: String?, classYear: Int?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var fullName by remember { mutableStateOf("") }
@@ -178,10 +178,11 @@ private fun CreateUserDialog(
     var studentNumber by remember { mutableStateOf("") }
     var departmentId by remember { mutableStateOf<String?>(null) }
     var deptMenu by remember { mutableStateOf(false) }
+    var classYear by remember { mutableStateOf<Int?>(null) }   // 1..4 sınıf (feed hedeflemesi)
 
     val baseValid = fullName.isNotBlank() && email.isNotBlank() && password.length >= 6
-    // Öğrenci ise numara + bölüm zorunlu (öğrenci sonradan değiştiremez).
-    val studentValid = role != "student" || (studentNumber.isNotBlank() && departmentId != null)
+    // Öğrenci ise numara + bölüm + sınıf zorunlu (öğrenci sonradan değiştiremez).
+    val studentValid = role != "student" || (studentNumber.isNotBlank() && departmentId != null && classYear != null)
     val valid = baseValid && studentValid
 
     AlertDialog(
@@ -232,6 +233,18 @@ private fun CreateUserDialog(
                             }
                         }
                     }
+
+                    Spacer(Modifier.height(10.dp))
+                    Text("Sınıf", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                        (1..4).forEach { c ->
+                            FilterChip(
+                                selected = classYear == c,
+                                onClick = { classYear = c },
+                                label = { Text("$c. sınıf") },
+                            )
+                        }
+                    }
                 }
 
                 Spacer(Modifier.height(10.dp))
@@ -251,6 +264,7 @@ private fun CreateUserDialog(
                         fullName.trim(), email.trim(), role, password,
                         if (role == "student") studentNumber.trim() else null,
                         if (role == "student") departmentId else null,
+                        if (role == "student") classYear else null,
                     )
                 },
             ) { Text("Oluştur") }

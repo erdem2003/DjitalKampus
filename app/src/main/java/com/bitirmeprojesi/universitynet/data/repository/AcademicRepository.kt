@@ -76,8 +76,8 @@ class AcademicRepository @Inject constructor(
     suspend fun unenrollStudent(courseId: String, studentId: String): Result<Unit> = call { api.unenrollStudent(it, courseId, studentId).unit() }
 
     // ── Öğrenci profili ─────────────────────────────────────────────────────
-    suspend fun upsertStudentProfile(studentId: String, studentNumber: String, departmentId: String?, entryYear: Int?): Result<StudentProfileDto> =
-        call { api.upsertStudentProfile(it, studentId, StudentProfileUpsert(studentNumber, departmentId, entryYear)) }
+    suspend fun upsertStudentProfile(studentId: String, studentNumber: String, departmentId: String?, entryYear: Int?, classYear: Int?): Result<StudentProfileDto> =
+        call { api.upsertStudentProfile(it, studentId, StudentProfileUpsert(studentNumber, departmentId, entryYear, classYear)) }
     suspend fun getStudentProfile(studentId: String): Result<StudentProfileDto> = call { api.getStudentProfile(it, studentId) }
 
     /** Ortak sarmalayıcı: taze token al → çağrıyı çalıştır → Result. Refresh geçersizse failure. */

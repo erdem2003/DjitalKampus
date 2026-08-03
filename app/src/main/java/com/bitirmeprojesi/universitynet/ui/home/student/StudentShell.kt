@@ -8,7 +8,6 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PeopleAlt
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,8 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bitirmeprojesi.universitynet.ui.common.AppBottomBar
 import com.bitirmeprojesi.universitynet.ui.common.BottomTab
-import com.bitirmeprojesi.universitynet.ui.common.TabPlaceholder
 import com.bitirmeprojesi.universitynet.ui.courses.MyCoursesScreen
+import com.bitirmeprojesi.universitynet.ui.home.HomeScreen
 import com.bitirmeprojesi.universitynet.ui.messages.MessagesScreen
 import com.bitirmeprojesi.universitynet.ui.messages.MessagesViewModel
 import com.bitirmeprojesi.universitynet.ui.messages.PeopleScreen
@@ -42,7 +41,7 @@ private val STUDENT_TABS = listOf(
  */
 @Composable
 fun StudentShell(onLoggedOut: () -> Unit) {
-    var selected by rememberSaveable { mutableIntStateOf(1) }   // açılışta Sohbetler
+    var selected by rememberSaveable { mutableIntStateOf(0) }   // açılışta Ana Sayfa (feed)
     val messagesVm: MessagesViewModel = hiltViewModel()          // Sohbetler + Arkadaşlarım ortak
 
     Scaffold(
@@ -50,7 +49,7 @@ fun StudentShell(onLoggedOut: () -> Unit) {
     ) { padding ->
         Box(Modifier.padding(padding)) {
             when (selected) {
-                0 -> TabPlaceholder("Ana Sayfa", "Özet ve hızlı erişim yakında", Icons.Outlined.Home)
+                0 -> HomeScreen()
                 1 -> MessagesScreen(onLoggedOut = onLoggedOut, showLogout = false, viewModel = messagesVm)
                 2 -> PeopleScreen("Arkadaşlarım", messagesVm) { selected = 1 }   // DM aç → Sohbetler'e geç
                 3 -> MyCoursesScreen("Derslerim")

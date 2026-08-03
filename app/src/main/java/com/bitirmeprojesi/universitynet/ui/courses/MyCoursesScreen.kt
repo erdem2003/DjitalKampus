@@ -2,6 +2,7 @@ package com.bitirmeprojesi.universitynet.ui.courses
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,6 +49,15 @@ private val Brand = Color(0xFF6A5AE0)
  */
 @Composable
 fun MyCoursesScreen(title: String, viewModel: MyCoursesViewModel = hiltViewModel()) {
+    var selected by remember { mutableStateOf<MyCourseDto?>(null) }
+
+    // Ders seçiliyse detay (materyal/ödev); geri ile listeye dön.
+    selected?.let { course ->
+        BackHandler { selected = null }
+        CourseDetailScreen(course = course, onBack = { selected = null })
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 20.dp, bottom = 8.dp),
@@ -69,7 +84,7 @@ fun MyCoursesScreen(title: String, viewModel: MyCoursesViewModel = hiltViewModel
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(viewModel.courses, key = { it.id }) { c -> CourseCard(c) }
+                    items(viewModel.courses, key = { it.id }) { c -> CourseCard(c) { selected = c } }
                 }
             }
         }
@@ -77,12 +92,13 @@ fun MyCoursesScreen(title: String, viewModel: MyCoursesViewModel = hiltViewModel
 }
 
 @Composable
-private fun CourseCard(course: MyCourseDto) {
+private fun CourseCard(course: MyCourseDto, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
             .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

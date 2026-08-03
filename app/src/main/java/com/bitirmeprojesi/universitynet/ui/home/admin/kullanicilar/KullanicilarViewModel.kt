@@ -78,15 +78,15 @@ class KullanicilarViewModel @Inject constructor(
      */
     fun createUser(
         fullName: String, email: String, role: String, password: String,
-        studentNumber: String?, departmentId: String?,
+        studentNumber: String?, departmentId: String?, classYear: Int?,
     ) {
         errorMessage = null
         viewModelScope.launch {
             users_.createUser(email = email, password = password, role = role, fullName = fullName)
                 .onSuccess { created ->
                     if (role == "student" && !studentNumber.isNullOrBlank()) {
-                        academic.upsertStudentProfile(created.id, studentNumber, departmentId, null)
-                            .onFailure { errorMessage = "Kullanıcı oluştu ama öğrenci no/bölüm kaydedilemedi: ${apiErrorMessage(it)}" }
+                        academic.upsertStudentProfile(created.id, studentNumber, departmentId, entryYear = null, classYear = classYear)
+                            .onFailure { errorMessage = "Kullanıcı oluştu ama öğrenci no/bölüm/sınıf kaydedilemedi: ${apiErrorMessage(it)}" }
                     }
                     createdCredentials = CreatedCredentials(fullName, email, password, role)
                     loadUsers()
@@ -101,7 +101,7 @@ class KullanicilarViewModel @Inject constructor(
     fun setStudentNumber(studentId: String, studentNumber: String, onDone: () -> Unit) {
         errorMessage = null
         viewModelScope.launch {
-            academic.upsertStudentProfile(studentId, studentNumber, departmentId = null, entryYear = null)
+            academic.upsertStudentProfile(studentId, studentNumber, departmentId = null, entryYear = null, classYear = null)
                 .onSuccess { onDone(); loadUsers() }
                 .onFailure { errorMessage = apiErrorMessage(it) }
         }
