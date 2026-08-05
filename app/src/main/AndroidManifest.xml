@@ -9,6 +9,8 @@
     <!-- QR yoklama: öğrenci kamerayla QR okur — çalışma anında istenir -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- FCM push bildirimi göster (Android 13+ çalışma anında istenir) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".UniversityNetApp"
@@ -33,6 +35,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- FCM: gelen mesaj + token yenileme buraya düşer (data-only). Hilt inject için @AndroidEntryPoint. -->
+        <service
+            android:name=".data.push.UniNetMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <!-- Kamera fotoğrafı (TakePicture geçici dosya uri'si) + indirilen belgeyi harici uygulamada
              açmak (ACTION_VIEW) için güvenli içerik sağlayıcı. grantUriPermissions → geçici izin. -->

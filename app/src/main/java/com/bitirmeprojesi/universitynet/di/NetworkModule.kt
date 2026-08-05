@@ -9,6 +9,7 @@ import com.bitirmeprojesi.universitynet.data.network.FeedApi
 import com.bitirmeprojesi.universitynet.data.network.IdentityApi
 import com.bitirmeprojesi.universitynet.data.network.MediaApi
 import com.bitirmeprojesi.universitynet.data.network.MessagingApi
+import com.bitirmeprojesi.universitynet.data.network.NotificationApi
 import com.google.gson.Gson
 import dagger.Module
 import dagger.Provides
@@ -112,6 +113,12 @@ object NetworkModule {
     @Singleton
     fun provideCoursewareApi(retrofit: Retrofit): CoursewareApi =
         retrofit.create(CoursewareApi::class.java)
+
+    // NotificationApi — cihaz token kaydı + bildirim listesi, aynı gateway base URL.
+    @Provides
+    @Singleton
+    fun provideNotificationApi(retrofit: Retrofit): NotificationApi =
+        retrofit.create(NotificationApi::class.java)
 
     // AUTH'lu OkHttp: /media/{id}/raw girişli → her medya isteğine access token ekle. Ayrı istemci
     // (log'suz, yalnız auth). Token TokenStore'dan; mesajlar freshBearer ile yüklendiği için render anında

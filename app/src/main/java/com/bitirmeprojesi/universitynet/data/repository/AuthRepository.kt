@@ -2,6 +2,7 @@ package com.bitirmeprojesi.universitynet.data.repository
 
 import com.bitirmeprojesi.universitynet.data.local.TokenStore
 import com.bitirmeprojesi.universitynet.data.network.IdentityApi
+import com.bitirmeprojesi.universitynet.data.push.PushRegistrar
 import com.bitirmeprojesi.universitynet.data.network.dto.AvatarUpdateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.LoginRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.RefreshRequest
@@ -25,6 +26,7 @@ import javax.inject.Singleton
 class AuthRepository @Inject constructor(
     private val api: IdentityApi,          // sadece BURAYA inject edilir (ViewModel'e değil)
     private val tokenStore: TokenStore,
+    private val pushRegistrar: PushRegistrar,   // FCM token'ı login'de kaydet, logout'ta sil (döngü yok)
 ) {
 
     // Refresh'i serialize eder: Sohbetler gibi ekranlar açılınca aynı anda birçok çağrı
@@ -38,6 +40,7 @@ class AuthRepository @Inject constructor(
         tokenStore.saveSession(tokens.accessToken, tokens.refreshToken)
         val me = api.me(bearer())                       // token'ı @Header ile ELLE veriyoruz
         tokenStore.saveUser(me.id, me.role, me.fullName)
+        pushRegistrar.register()                        // FCM token'ı bu kullanıcıya bağla
         me.toDomain()
     }
 
@@ -46,6 +49,7 @@ class AuthRepository @Inject constructor(
         ensureFreshToken()
         val me = api.me(bearer())
         tokenStore.saveUser(me.id, me.role, me.fullName)
+        pushRegistrar.register()                        // auto-login'de de token'ı taze tut
         me.toDomain()
     }
 
@@ -55,8 +59,10 @@ class AuthRepository @Inject constructor(
         api.updateAvatar(freshBearer(), AvatarUpdateRequest(mediaId)).toDomain()
     }
 
-    // Best-effort: sunucuda refresh'i iptal et (hata olsa da yut), sonra yereli KESİN temizle.
+    // Best-effort: cihaz push eşlemesini sil (token'ı clear'DAN ÖNCE yakalar) + sunucuda refresh'i
+    // iptal et (hata olsa da yut), sonra yereli KESİN temizle.
     suspend fun logout() {
+        pushRegistrar.unregister()                      // bu cihaza artık push gitmesin
         tokenStore.refreshToken()?.let { refresh ->
             runCatching { api.logout(RefreshRequest(refresh)) }
         }

@@ -25,10 +25,13 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.HowToVote
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -36,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +60,8 @@ import coil.compose.AsyncImage
 import com.bitirmeprojesi.universitynet.data.network.dto.FeedItemDto
 import com.bitirmeprojesi.universitynet.di.NetworkModule
 import com.bitirmeprojesi.universitynet.data.network.dto.PollOptionDto
+import com.bitirmeprojesi.universitynet.ui.notifications.NotificationsScreen
+import com.bitirmeprojesi.universitynet.ui.notifications.NotificationsViewModel
 import com.bitirmeprojesi.universitynet.ui.theme.BrandContainer
 import com.bitirmeprojesi.universitynet.ui.theme.BrandDeep
 import com.bitirmeprojesi.universitynet.ui.theme.Coral
@@ -71,17 +77,32 @@ import com.bitirmeprojesi.universitynet.ui.theme.TealContainer
  * Kart tipleri renk aksanlı: duyuru=indigo, anket=teal, etkinlik=coral (tema ile tutarlı).
  */
 @Composable
-fun HomeScreen(viewModel: HomeViewModel = hiltViewModel()) {
+fun HomeScreen(
+    viewModel: HomeViewModel = hiltViewModel(),
+    notificationsVm: NotificationsViewModel = hiltViewModel(),
+) {
     var creating by remember { mutableStateOf(false) }
+    var showNotifs by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { notificationsVm.refreshUnread() }   // açılışta zil rozeti sayacı
 
     if (creating) {
         CreateFeedContent(viewModel = viewModel, onClose = { creating = false })
         return
     }
+    if (showNotifs) {
+        NotificationsScreen(notificationsVm, onBack = { showNotifs = false; notificationsVm.refreshUnread() })
+        return
+    }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize()) {
-            HomeHeader(viewModel.userName, viewModel.role, onRefresh = viewModel::load)
+            HomeHeader(
+                viewModel.userName, viewModel.role,
+                unread = notificationsVm.unread,
+                onRefresh = viewModel::load,
+                onBell = { showNotifs = true; notificationsVm.load() },
+            )
 
             Box(Modifier.fillMaxSize()) {
                 when {
@@ -121,7 +142,7 @@ fun HomeScreen(viewModel: HomeViewModel = hiltViewModel()) {
 
 // ── Gradient başlık ───────────────────────────────────────────────────────────
 @Composable
-private fun HomeHeader(name: String, role: String, onRefresh: () -> Unit) {
+private fun HomeHeader(name: String, role: String, unread: Int, onRefresh: () -> Unit, onBell: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -134,6 +155,14 @@ private fun HomeHeader(name: String, role: String, onRefresh: () -> Unit) {
                 Text("Merhaba,", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
                 Text(name.ifBlank { "Hoş geldin" }, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Text("${roleTr(role)} · Akış", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+            }
+            // Zil: okunmamış varsa rozet. Dokununca bildirim listesi açılır.
+            IconButton(onClick = onBell) {
+                BadgedBox(badge = {
+                    if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) }
+                }) {
+                    Icon(Icons.Filled.Notifications, contentDescription = "Bildirimler", tint = Color.White)
+                }
             }
             IconButton(onClick = onRefresh) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Yenile", tint = Color.White)

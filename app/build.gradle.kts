@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt.android)
+    alias(libs.plugins.google.services)
 }
 
 android {
@@ -53,6 +54,8 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
+
+
     implementation("androidx.compose.material:material-icons-extended")   // admin panel ikonları (sürüm BOM'dan)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
@@ -90,6 +93,11 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.androidx.hilt.navigation.compose)
+
+
+    //FIREBASE (FCM push) — BoM sürümü yönetir; messaging = token + gelen mesaj. KVKK: data-only.
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
 
     //QR YOKLAMA
