@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
 import com.bitirmeprojesi.universitynet.ui.common.Avatar
+import com.bitirmeprojesi.universitynet.ui.common.ProfileSheet
 
 private val Brand = Color(0xFF6A5AE0)
 
@@ -122,13 +123,37 @@ fun PeopleScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(people, key = { it.id }) { u ->
-                        PersonRow(u, viewModel.departmentName(u.id), enabled = !viewModel.openingDm) {
-                            viewModel.openDmWith(u, onOpenChat)
-                        }
+                        PersonRow(
+                            user = u,
+                            department = viewModel.departmentName(u.id),
+                            enabled = !viewModel.openingDm,
+                            online = viewModel.isUserOnline(u.id),
+                            // Avatara dokun → kişi kartı; satıra dokun → doğrudan DM (eski davranış korunur)
+                            onAvatarClick = { viewModel.openProfile(u.id, u.fullName, u.role, u.avatarMediaId) },
+                        ) { viewModel.openDmWith(u, onOpenChat) }
                     }
                 }
             }
         }
+    }
+
+    // Kişi kartı — avatara dokununca açılır. Karttaki "Mesaj gönder" DM'i açıp
+    // Sohbetler sekmesine geçirir (onOpenChat kabuktan gelir).
+    val profil = viewModel.selectedProfile
+    if (profil != null) {
+        ProfileSheet(
+            fullName = profil.fullName,
+            role = profil.role,
+            avatarMediaId = profil.avatarMediaId,
+            department = viewModel.profileDepartment(profil.id),
+            online = viewModel.isUserOnline(profil.id),
+            loading = viewModel.profileLoading,
+            onMessage = {
+                viewModel.closeProfile()
+                viewModel.openDmWithId(profil.id) { onOpenChat() }
+            },
+            onDismiss = viewModel::closeProfile,
+        )
     }
 }
 
@@ -185,7 +210,14 @@ private fun DepartmentDropdown(
 }
 
 @Composable
-private fun PersonRow(user: UserDto, department: String?, enabled: Boolean, onClick: () -> Unit) {
+private fun PersonRow(
+    user: UserDto,
+    department: String?,
+    enabled: Boolean,
+    online: Boolean = false,
+    onAvatarClick: () -> Unit = {},
+    onClick: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -194,7 +226,19 @@ private fun PersonRow(user: UserDto, department: String?, enabled: Boolean, onCl
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(user.avatarMediaId, user.fullName, size = 44.dp)
+        Box(Modifier.clickable { onAvatarClick() }) {
+            Avatar(user.avatarMediaId, user.fullName, size = 44.dp)
+            if (online) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(13.dp)
+                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(7.dp))
+                        .padding(2.dp)
+                        .background(Color(0xFF22C55E), RoundedCornerShape(5.dp)),
+                )
+            }
+        }
         Spacer(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
             Text(user.fullName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
@@ -221,6 +265,7 @@ private fun CenterIconText(text: String) {
         Icon(Icons.Outlined.PersonSearch, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(44.dp))
         Spacer(Modifier.size(12.dp))
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+
     }
 }
 

@@ -21,6 +21,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.bitirmeprojesi.universitynet.data.network.dto.DirectoryProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
+import com.bitirmeprojesi.universitynet.data.network.dto.PublicProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
 import com.bitirmeprojesi.universitynet.data.repository.MediaScope
@@ -307,6 +308,42 @@ class MessagesViewModel @Inject constructor(
         val peers = list.mapNotNull { it.peerId }.distinct()
         if (peers.isEmpty()) return
         viewModelScope.launch { onlineByUser = onlineByUser + messaging.presence(peers) }
+    }
+
+    // ── Kişi kartı (F4) ──────────────────────────────────────────────────────
+    // Açık kart: identity profili + academic bölümü birleşir. selectedProfile null → kart kapalı.
+    var selectedProfile by mutableStateOf<PublicProfileDto?>(null); private set
+    var profileLoading by mutableStateOf(false); private set
+
+    /** Kişi kartını aç. Ad/rol elde varsa (rehber/oda) hemen gösterilir, ayrıntı arkadan gelir. */
+    fun openProfile(userId: String, bilinenAd: String? = null, bilinenRol: String? = null,
+                    bilinenAvatar: String? = null) {
+        selectedProfile = PublicProfileDto(userId, bilinenAd ?: "", bilinenRol ?: "", bilinenAvatar)
+        profileLoading = true
+        viewModelScope.launch {
+            directory.profile(userId)
+                .onSuccess { selectedProfile = it }
+                .onFailure { /* elde bilinen bilgi kalsın; kart yine açılır */ }
+            profileLoading = false
+        }
+    }
+
+    fun closeProfile() { selectedProfile = null }
+
+    /** Kart için bölüm adı (academic rehberinden) ve çevrimiçi durumu. */
+    fun profileDepartment(userId: String): String? = profileByUserId[userId]?.departmentName
+    fun isUserOnline(userId: String): Boolean = onlineByUser[userId] == true
+
+    /** Kart üzerinden DM aç. */
+    fun openDmWithId(userId: String, onOpened: () -> Unit) {
+        val kisi = people.firstOrNull { it.id == userId }
+        if (kisi != null) { openDmWith(kisi, onOpened); return }
+        // rehberde yoksa (ör. ders odasından açıldı) doğrudan oda aç
+        viewModelScope.launch {
+            messaging.openDm(userId)
+                .onSuccess { room -> selectedRoom = room; loadMessages(room.id); loadRooms(); onOpened() }
+                .onFailure { errorMessage = it.toMessage() }
+        }
     }
 
     /** Karşı taraf çevrimiçi mi (DM odası için). */

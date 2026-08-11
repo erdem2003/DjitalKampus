@@ -5,12 +5,14 @@ import com.bitirmeprojesi.universitynet.data.network.dto.LoginRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.RefreshRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.RegisterRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.TokenPair
+import com.bitirmeprojesi.universitynet.data.network.dto.PublicProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.Path
 import retrofit2.http.PUT
 import retrofit2.http.Query
 
@@ -70,4 +72,11 @@ interface IdentityApi {
         @Query("q") q: String? = null,
         @Query("role") role: String? = null,
     ): List<UserDto>
+
+    // Tek kullanıcının herkese açık profili (kişi kartı). Rehberden farkı: tek kişi + yalın alanlar.
+    @GET("identity/users/{id}")
+    suspend fun userProfile(
+        @Header("Authorization") bearer: String,
+        @Path("id") userId: String,
+    ): PublicProfileDto
 }

@@ -1,6 +1,7 @@
 package com.bitirmeprojesi.universitynet.data.repository
 
 import com.bitirmeprojesi.universitynet.data.network.IdentityApi
+import com.bitirmeprojesi.universitynet.data.network.dto.PublicProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,4 +22,8 @@ class DirectoryRepository @Inject constructor(
      *  mobilde filtreliyoruz — kapalı üniversite ağı, veri küçük). */
     suspend fun directory(q: String? = null, role: String? = null): Result<List<UserDto>> =
         runCatching { api.directory(authRepository.freshBearer(), q, role) }
+
+    /** Tek kişinin profili (kişi kartı). */
+    suspend fun profile(userId: String): Result<PublicProfileDto> =
+        runCatching { api.userProfile(authRepository.freshBearer(), userId) }
 }

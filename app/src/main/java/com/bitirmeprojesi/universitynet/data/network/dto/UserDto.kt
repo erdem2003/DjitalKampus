@@ -20,3 +20,15 @@ data class UserDto(
 
 // PUT /users/me/avatar gövdesi. mediaId = media-service'e yüklenen görselin id'si (null → kaldır).
 data class AvatarUpdateRequest(@SerializedName("media_id") val mediaId: String?)
+
+/**
+ * GET /identity/users/{id} — kişi kartı (yalın profil).
+ * [UserDto]'dan farkı: e-posta ve hesap durumu YOK — sunucu bunları dışarı vermiyor.
+ * Bölüm bilgisi burada değil; academic rehberinden ([DirectoryProfileDto]) birleştirilir.
+ */
+data class PublicProfileDto(
+    val id: String,
+    @SerializedName("full_name") val fullName: String,
+    val role: String,
+    @SerializedName("avatar_media_id") val avatarMediaId: String? = null,
+)

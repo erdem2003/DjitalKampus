@@ -92,6 +92,7 @@ import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
 import com.bitirmeprojesi.universitynet.di.NetworkModule
 import com.bitirmeprojesi.universitynet.ui.common.Avatar
+import com.bitirmeprojesi.universitynet.ui.common.ProfileSheet
 import java.io.File
 
 private val Brand = Color(0xFF6A5AE0)
@@ -113,6 +114,8 @@ fun MessagesScreen(
         BackHandler { viewModel.backToRooms() }
         ChatView(viewModel, room)
     }
+    // Kişi kartı iki görünümün de ÜSTÜNDE durur (hem listede hem sohbette açılabilsin).
+    ProfilKarti(viewModel)
 }
 
 // ── Oda listesi ("Sohbetlerim") ──────────────────────────────────────────────
@@ -261,6 +264,28 @@ private fun saatKisa(iso: String?): String {
     return if (tarih == bugun) saat else "${tarih.substring(8, 10)}.${tarih.substring(5, 7)}"
 }
 
+/** Kişi kartı — VM'de seçili profil varsa alt sayfayı gösterir, yoksa hiçbir şey çizmez. */
+@Composable
+private fun ProfilKarti(viewModel: MessagesViewModel) {
+    val profil = viewModel.selectedProfile ?: return
+    ProfileSheet(
+        fullName = profil.fullName,
+        role = profil.role,
+        avatarMediaId = profil.avatarMediaId,
+        department = viewModel.profileDepartment(profil.id),
+        online = viewModel.isUserOnline(profil.id),
+        loading = viewModel.profileLoading,
+        // Zaten o kişiyle DM'deysen düğme gereksiz; ders/grup odasından açıldıysa DM başlat.
+        onMessage = if (viewModel.selectedRoom?.peerId == profil.id) null else {
+            {
+                viewModel.closeProfile()
+                viewModel.openDmWithId(profil.id) {}
+            }
+        },
+        onDismiss = viewModel::closeProfile,
+    )
+}
+
 // ── Sohbet ───────────────────────────────────────────────────────────────────
 @Composable
 private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
@@ -321,7 +346,16 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
             IconButton(onClick = viewModel::backToRooms) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
             }
-            Column(Modifier.weight(1f)) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    // DM'de başlığa dokun → karşı tarafın kartı (ders/grup odasında kart yok)
+                    .clickable(enabled = room.type == "dm" && room.peerId != null) {
+                        room.peerId?.let {
+                            viewModel.openProfile(it, viewModel.displayName(room), null, room.peerAvatarMediaId)
+                        }
+                    },
+            ) {
                 Text(viewModel.displayName(room), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
                 // Öncelik: "yazıyor…" > "çevrimiçi" > oda türü
                 val yaziyor = viewModel.isTyping(room.id)
@@ -359,6 +393,8 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                             m,
                             isMine = m.senderId == viewModel.myUserId,
                             downloading = viewModel.downloadingMediaId == m.mediaId,
+                            showSender = room.type != "dm" && m.senderId != viewModel.myUserId,
+                            onSenderClick = { viewModel.openProfile(m.senderId, m.senderName) },
                             onImageClick = { fullscreenId = it },
                             onPlayClick = { playerId = it },
                             onFileClick = { viewModel.openDocument(m) },
@@ -625,6 +661,8 @@ private fun MessageBubble(
     message: MessageDto,
     isMine: Boolean,
     downloading: Boolean,
+    showSender: Boolean = false,          // ders/grup odasında başkasının mesajında gönderen adı
+    onSenderClick: () -> Unit = {},
     onImageClick: (String) -> Unit,
     onPlayClick: (String) -> Unit,
     onFileClick: () -> Unit,
@@ -639,6 +677,16 @@ private fun MessageBubble(
                 )
                 .padding(horizontal = 8.dp, vertical = 6.dp),
         ) {
+            // Gönderen adı (yalnız ders/grup odasında, başkasının baloncuğunda) — dokun → kişi kartı.
+            if (showSender && !message.senderName.isNullOrBlank()) {
+                Text(
+                    message.senderName,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Brand,
+                    modifier = Modifier.padding(bottom = 2.dp).clickable { onSenderClick() },
+                )
+            }
             // Medya türüne göre: foto (tam ekran), video/ses (oynatıcı), belge (indir+aç).
             val mediaId = message.mediaId
             if (mediaId != null) {
