@@ -197,13 +197,21 @@ class MessagesViewModel @Inject constructor(
         }
     }
 
-    /** Oda başlığı: DM'de karşıdakinin adı (peer_id'den çözülür), aksi halde odanın adı. */
-    fun displayName(room: RoomDto): String =
-        if (room.type == "dm") namesById[room.peerId] ?: "Kullanıcı" else room.name
+    /** Oda başlığı: DM'de karşıdakinin adı, aksi halde odanın adı.
+     *
+     * Sıra: (1) sunucudan gelen peer_name — messaging'in users_read projeksiyonu, her zaman
+     * güncel ve tam; (2) rehber anlık görüntüsü — eski yöntem, sadece yedek; (3) "Kullanıcı".
+     * Eskiden yalnız (2) vardı: rehber uygulama açılışında BİR KEZ çekildiği için sonradan
+     * kaydolan biri sana yazdığında adı çözülemiyor ve "Kullanıcı" görünüyordu. */
+    fun displayName(room: RoomDto): String = when {
+        room.type != "dm" -> room.name
+        !room.peerName.isNullOrBlank() -> room.peerName
+        else -> namesById[room.peerId] ?: "Kullanıcı"
+    }
 
     /** DM odasında karşıdakinin avatarı (yoksa null → baş harf). Ders/grupta null (sohbet ikonu). */
     fun roomAvatarMediaId(room: RoomDto): String? =
-        if (room.type == "dm") avatarById[room.peerId] else null
+        if (room.type == "dm") (room.peerAvatarMediaId ?: avatarById[room.peerId]) else null
 
     // Canlı gelen mesaj → yalnız AÇIK odaya ve tekrar değilse ekle (kendi mesajı REST'ten zaten geldi).
     private fun observeSocket() {

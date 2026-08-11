@@ -15,6 +15,11 @@ data class RoomDto(
     val name: String,                                 // DM'de boş ("") — ad peer_id'den çözülür
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("peer_id") val peerId: String? = null,  // DM'de karşı kullanıcı; ders/grupta null
+    // DM'de karşı tarafın adı/avatarı — sunucudan HAZIR gelir (messaging'in users_read
+    // projeksiyonu, identity olaylarından beslenir). Rehberden isim eşleştirmeye gerek yok.
+    // Projeksiyon henüz gelmediyse null → istemci eski yönteme (rehber) düşer.
+    @SerializedName("peer_name") val peerName: String? = null,
+    @SerializedName("peer_avatar_media_id") val peerAvatarMediaId: String? = null,
 )
 
 // POST /messaging/rooms/dm gövdesi — karşı kullanıcının identity id'si.
