@@ -14,31 +14,34 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.AudioFile
-import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -46,7 +49,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -63,34 +65,34 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.foundation.shape.CircleShape
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.PlayerView
-import java.io.File
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
 import com.bitirmeprojesi.universitynet.di.NetworkModule
 import com.bitirmeprojesi.universitynet.ui.common.Avatar
+import java.io.File
 
 private val Brand = Color(0xFF6A5AE0)
 
@@ -151,7 +153,8 @@ private fun RoomList(viewModel: MessagesViewModel, onLoggedOut: () -> Unit, show
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(viewModel.rooms, key = { it.id }) { r ->
-                        RoomRow(r, viewModel.displayName(r), viewModel.roomAvatarMediaId(r)) { viewModel.openRoom(r) }
+                        RoomRow(r, viewModel.displayName(r), viewModel.roomAvatarMediaId(r),
+                            viewModel.lastMessagePreview(r)) { viewModel.openRoom(r) }
                     }
                 }
             }
@@ -160,7 +163,13 @@ private fun RoomList(viewModel: MessagesViewModel, onLoggedOut: () -> Unit, show
 }
 
 @Composable
-private fun RoomRow(room: RoomDto, title: String, avatarMediaId: String?, onClick: () -> Unit) {
+private fun RoomRow(
+    room: RoomDto,
+    title: String,
+    avatarMediaId: String?,
+    preview: String,
+    onClick: () -> Unit,
+) {
     val isDm = room.type == "dm"
     Row(
         Modifier
@@ -183,9 +192,52 @@ private fun RoomRow(room: RoomDto, title: String, avatarMediaId: String?, onClic
         Spacer(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            Text(roomTypeTr(room.type), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Önizleme varsa son mesaj, yoksa oda türü ("Ders sohbeti" vb.)
+            Text(
+                preview.ifBlank { roomTypeTr(room.type) },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                // okunmamış varsa önizleme de koyulaşsın (WhatsApp deseni)
+                fontWeight = if (room.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal,
+            )
+        }
+        Spacer(Modifier.size(8.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                saatKisa(room.lastMessageAt),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (room.unreadCount > 0) Brand else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (room.unreadCount > 0) {
+                Spacer(Modifier.size(4.dp))
+                Box(
+                    Modifier
+                        .defaultMinSize(minWidth = 22.dp, minHeight = 22.dp)
+                        .background(Brand, RoundedCornerShape(11.dp))
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (room.unreadCount > 99) "99+" else room.unreadCount.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
+            }
         }
     }
+}
+
+/** ISO zaman → "14:32" (bugünse) ya da "11.08". Ekstra bağımlılık yok, substring yeterli. */
+private fun saatKisa(iso: String?): String {
+    if (iso.isNullOrBlank() || iso.length < 16) return ""
+    val tarih = iso.substring(0, 10)          // 2026-08-11
+    val saat = iso.substring(11, 16)          // 14:32
+    val bugun = java.time.LocalDate.now().toString()
+    return if (tarih == bugun) saat else "${tarih.substring(8, 10)}.${tarih.substring(5, 7)}"
 }
 
 // ── Sohbet ───────────────────────────────────────────────────────────────────

@@ -27,6 +27,13 @@ interface MessagingApi {
         @Body body: DmRequest,
     ): RoomDto
 
+    // Odayı okundu işaretle (oda açılınca) → sunucudaki unread_count sıfırlanır.
+    @POST("messaging/rooms/{id}/read")
+    suspend fun markRead(
+        @Header("Authorization") bearer: String,
+        @Path("id") roomId: String,
+    ): retrofit2.Response<Unit>
+
     @GET("messaging/rooms/{id}/messages")
     suspend fun messages(
         @Header("Authorization") bearer: String,

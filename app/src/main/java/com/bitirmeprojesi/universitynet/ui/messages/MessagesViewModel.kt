@@ -209,17 +209,68 @@ class MessagesViewModel @Inject constructor(
         else -> namesById[room.peerId] ?: "Kullanıcı"
     }
 
+    /** Sohbet listesi önizleme satırı: "Ali: merhaba" / "📷 Fotoğraf" / "" (hiç mesaj yok).
+     *  Medya metnini İSTEMCİ üretir — sunucu yalnız media_kind gönderir (dil/emoji sunucuya sızmaz). */
+    fun lastMessagePreview(room: RoomDto): String {
+        val govde = when {
+            !room.lastMessageContent.isNullOrBlank() -> room.lastMessageContent
+            room.lastMessageMediaKind == "image" -> "📷 Fotoğraf"
+            room.lastMessageMediaKind == "video" -> "🎬 Video"
+            room.lastMessageMediaKind == "audio" -> "🎤 Sesli mesaj"
+            room.lastMessageMediaKind == "file"  -> "📎 Belge"
+            else -> return ""
+        }
+        // DM'de kimin yazdığı belli → ön ek yok. Ders/grupta "Ali: ..." (kendi mesajında "Sen: ...").
+        if (room.type == "dm") return govde
+        val kim = if (room.lastMessageSenderId == myUserId) "Sen"
+                  else room.lastMessageSenderName ?: namesById[room.lastMessageSenderId]
+        return if (kim.isNullOrBlank()) govde else "$kim: $govde"
+    }
+
     /** DM odasında karşıdakinin avatarı (yoksa null → baş harf). Ders/grupta null (sohbet ikonu). */
     fun roomAvatarMediaId(room: RoomDto): String? =
         if (room.type == "dm") (room.peerAvatarMediaId ?: avatarById[room.peerId]) else null
 
-    // Canlı gelen mesaj → yalnız AÇIK odaya ve tekrar değilse ekle (kendi mesajı REST'ten zaten geldi).
+    // Canlı gelen mesaj iki yeri birden günceller:
+    //   • AÇIK oda      → baloncuğa ekle + okundu işaretle (bakıyorsun, sayaç artmasın)
+    //   • DİĞER odalar  → sohbet listesinde son mesajı değiştir + okunmamış +1 + odayı başa taşı
+    // Sayaç CANLIDA istemcide artar; sunucudaki last_read_at asıl doğruluk kaynağıdır
+    // (uygulama yeniden açılınca sunucudan gelen sayı geçerli olur).
     private fun observeSocket() {
         viewModelScope.launch {
             socket.incoming.collect { m ->
-                if (m.roomId == selectedRoom?.id) appendMessage(m)
+                if (m.roomId == selectedRoom?.id) {
+                    appendMessage(m)
+                    if (m.senderId != myUserId) markRoomRead(m.roomId)   // açık odada okundu say
+                }
+                applyIncomingToRoomList(m)
             }
         }
+    }
+
+    /** Gelen mesajı sohbet listesine yansıt: önizleme + rozet + sıralama. */
+    private fun applyIncomingToRoomList(m: MessageDto) {
+        val idx = rooms.indexOfFirst { it.id == m.roomId }
+        if (idx < 0) { loadRooms(); return }        // listede olmayan oda (yeni DM) → tazele
+        val room = rooms[idx]
+        val benimMi = m.senderId == myUserId
+        val acikOda = m.roomId == selectedRoom?.id
+        val guncel = room.copy(
+            lastMessageContent = m.content,
+            lastMessageMediaKind = m.mediaKind,
+            lastMessageSenderId = m.senderId,
+            lastMessageSenderName = m.senderName,
+            lastMessageAt = m.createdAt,
+            // kendi mesajın ve açık odadaki mesaj okunmamış sayılmaz
+            unreadCount = if (benimMi || acikOda) room.unreadCount else room.unreadCount + 1,
+        )
+        rooms = listOf(guncel) + rooms.filterIndexed { i, _ -> i != idx }   // en üste taşı
+    }
+
+    /** Odayı okundu işaretle: sunucuya bildir + listedeki rozeti anında sıfırla. */
+    private fun markRoomRead(roomId: String) {
+        rooms = rooms.map { if (it.id == roomId) it.copy(unreadCount = 0) else it }
+        viewModelScope.launch { messaging.markRead(roomId) }
     }
 
     private fun appendMessage(m: MessageDto) {
@@ -239,6 +290,7 @@ class MessagesViewModel @Inject constructor(
     fun openRoom(room: RoomDto) {
         selectedRoom = room
         loadMessages(room.id)
+        if (room.unreadCount > 0) markRoomRead(room.id)   // açtın → okundu
     }
 
     fun backToRooms() {

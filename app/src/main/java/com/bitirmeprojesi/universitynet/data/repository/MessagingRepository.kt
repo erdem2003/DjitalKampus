@@ -40,4 +40,10 @@ class MessagingRepository @Inject constructor(
     private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {
         block(authRepository.freshBearer())
     }
+
+    /** Odayı okundu işaretle (oda açılınca). Hata kritik değil — rozet bir sonraki yenilemede düzelir. */
+    suspend fun markRead(roomId: String): Result<Unit> = runCatching {
+        api.markRead(authRepository.freshBearer(), roomId)
+        Unit
+    }
 }

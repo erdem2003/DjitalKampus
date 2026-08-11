@@ -20,6 +20,14 @@ data class RoomDto(
     // Projeksiyon henüz gelmediyse null → istemci eski yönteme (rehber) düşer.
     @SerializedName("peer_name") val peerName: String? = null,
     @SerializedName("peer_avatar_media_id") val peerAvatarMediaId: String? = null,
+    // Sohbet listesi satırı: son mesaj önizlemesi + okunmamış rozeti (sunucudan gelen AÇILIŞ durumu;
+    // canlı güncelleme WS'ten gelen mesajla ViewModel içinde yapılır).
+    @SerializedName("last_message_content") val lastMessageContent: String? = null,
+    @SerializedName("last_message_media_kind") val lastMessageMediaKind: String? = null,
+    @SerializedName("last_message_sender_id") val lastMessageSenderId: String? = null,
+    @SerializedName("last_message_sender_name") val lastMessageSenderName: String? = null,
+    @SerializedName("last_message_at") val lastMessageAt: String? = null,
+    @SerializedName("unread_count") val unreadCount: Int = 0,
 )
 
 // POST /messaging/rooms/dm gövdesi — karşı kullanıcının identity id'si.
@@ -35,6 +43,7 @@ data class MessageDto(
     @SerializedName("media_id") val mediaId: String? = null,
     @SerializedName("media_kind") val mediaKind: String? = null,   // image | audio | video | file
     @SerializedName("created_at") val createdAt: String,
+    @SerializedName("sender_name") val senderName: String? = null,  // grup/ders odasında baloncukta
 )
 
 // POST /rooms/{id}/messages gövdesi. Metin ve/veya medya (Gson null alanları göndermez → backend sorunsuz).
