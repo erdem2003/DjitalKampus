@@ -123,6 +123,11 @@ class MessagesViewModel @Inject constructor(
         private set
 
     // DM oda adını (boş name) çözmek için: peer_id → tam ad. Rehberden bir kez beslenir.
+    // user_id → çevrimiçi mi (açılışta REST, sonrası WS presence.changed ile canlı)
+    var onlineByUser by mutableStateOf<Map<String, Boolean>>(emptyMap()); private set
+    // room_id → o odada "yazıyor" olan kişinin son sinyal zamanı (epoch ms). 4 sn sonra sönmüş sayılır.
+    private var typingAt by mutableStateOf<Map<String, Long>>(emptyMap())
+
     private var namesById by mutableStateOf<Map<String, String>>(emptyMap())
     // peer_id → avatar_media_id (oda listesinde DM avatarı; rehberden beslenir).
     private var avatarById by mutableStateOf<Map<String, String?>>(emptyMap())
@@ -238,11 +243,35 @@ class MessagesViewModel @Inject constructor(
     // (uygulama yeniden açılınca sunucudan gelen sayı geçerli olur).
     private fun observeSocket() {
         viewModelScope.launch {
+            socket.presence.collect { (userId, online) ->
+                onlineByUser = onlineByUser + (userId to online)
+            }
+        }
+        viewModelScope.launch {
+            socket.typing.collect { (roomId, _) ->
+                typingAt = typingAt + (roomId to System.currentTimeMillis())
+                // Sönme zamanlayıcısı — İKİ tuzak birden var:
+                //  1) collect'in lambda'sı CoroutineScope DEĞİL → içeride düz `launch` DERLENMEZ;
+                //     bu yüzden açıkça viewModelScope kullanılır.
+                //  2) State'i "tazelemek" (aynı içerikli yeni Map) YETMEZ: mutableStateOf yapısal
+                //     eşitliğe bakar, eşit haritada recomposition olmaz → "yazıyor…" ekranda asılı
+                //     kalırdı. Bu yüzden kaydı gerçekten SİLİYORUZ.
+                viewModelScope.launch {
+                    delay(4_100)
+                    val son = typingAt[roomId]
+                    if (son != null && System.currentTimeMillis() - son >= 4_000) {
+                        typingAt = typingAt - roomId
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
             socket.incoming.collect { m ->
                 if (m.roomId == selectedRoom?.id) {
                     appendMessage(m)
                     if (m.senderId != myUserId) markRoomRead(m.roomId)   // açık odada okundu say
                 }
+                typingAt = typingAt - m.roomId       // mesaj geldi → "yazıyor" biter
                 applyIncomingToRoomList(m)
             }
         }
@@ -273,6 +302,30 @@ class MessagesViewModel @Inject constructor(
         viewModelScope.launch { messaging.markRead(roomId) }
     }
 
+    /** DM'lerdeki karşı tarafların çevrimiçi durumunu bir kez sor (sonrası canlı gelir). */
+    private fun loadPresence(list: List<RoomDto>) {
+        val peers = list.mapNotNull { it.peerId }.distinct()
+        if (peers.isEmpty()) return
+        viewModelScope.launch { onlineByUser = onlineByUser + messaging.presence(peers) }
+    }
+
+    /** Karşı taraf çevrimiçi mi (DM odası için). */
+    fun isPeerOnline(room: RoomDto): Boolean =
+        room.type == "dm" && room.peerId != null && onlineByUser[room.peerId] == true
+
+    /** Bu odada birileri şu an yazıyor mu (son sinyalden 4 sn içindeyse). */
+    fun isTyping(roomId: String): Boolean =
+        (typingAt[roomId] ?: 0L) > System.currentTimeMillis() - 4_000
+
+    /** Kullanıcı yazdıkça çağrılır. Sunucuyu boğmamak için 2 sn'de bir sinyal gönderilir. */
+    private var sonTypingGonderim = 0L
+    fun onTyping(roomId: String) {
+        val simdi = System.currentTimeMillis()
+        if (simdi - sonTypingGonderim < 2_000) return
+        sonTypingGonderim = simdi
+        socket.sendTyping(roomId)
+    }
+
     private fun appendMessage(m: MessageDto) {
         if (messages.none { it.id == m.id }) messages = messages + m   // id ile dedup
     }
@@ -281,7 +334,7 @@ class MessagesViewModel @Inject constructor(
         isLoading = true; errorMessage = null
         viewModelScope.launch {
             messaging.myRooms()
-                .onSuccess { rooms = it }
+                .onSuccess { rooms = it; loadPresence(it) }
                 .onFailure { errorMessage = it.toMessage() }
             isLoading = false
         }

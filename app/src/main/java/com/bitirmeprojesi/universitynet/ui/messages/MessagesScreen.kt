@@ -153,8 +153,14 @@ private fun RoomList(viewModel: MessagesViewModel, onLoggedOut: () -> Unit, show
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(viewModel.rooms, key = { it.id }) { r ->
-                        RoomRow(r, viewModel.displayName(r), viewModel.roomAvatarMediaId(r),
-                            viewModel.lastMessagePreview(r)) { viewModel.openRoom(r) }
+                        RoomRow(
+                            room = r,
+                            title = viewModel.displayName(r),
+                            avatarMediaId = viewModel.roomAvatarMediaId(r),
+                            preview = if (viewModel.isTyping(r.id)) "yazıyor…" else viewModel.lastMessagePreview(r),
+                            typing = viewModel.isTyping(r.id),
+                            online = viewModel.isPeerOnline(r),
+                        ) { viewModel.openRoom(r) }
                     }
                 }
             }
@@ -168,6 +174,8 @@ private fun RoomRow(
     title: String,
     avatarMediaId: String?,
     preview: String,
+    typing: Boolean = false,
+    online: Boolean = false,
     onClick: () -> Unit,
 ) {
     val isDm = room.type == "dm"
@@ -182,7 +190,20 @@ private fun RoomRow(
     ) {
         // DM'de kişinin avatarı (yoksa baş harfi); ders/grupta sohbet ikonu.
         if (isDm) {
-            Avatar(avatarMediaId, title, size = 44.dp)
+            Box {
+                Avatar(avatarMediaId, title, size = 44.dp)
+                if (online) {
+                    // Çevrimiçi noktası — avatarın sağ altında, zeminle çerçevelenmiş (WhatsApp deseni)
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(13.dp)
+                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(7.dp))
+                            .padding(2.dp)
+                            .background(Color(0xFF22C55E), RoundedCornerShape(5.dp)),
+                    )
+                }
+            }
         } else {
             Box(
                 Modifier.size(44.dp).background(Brand.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
@@ -196,11 +217,11 @@ private fun RoomRow(
             Text(
                 preview.ifBlank { roomTypeTr(room.type) },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (typing) Color(0xFF22C55E) else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 // okunmamış varsa önizleme de koyulaşsın (WhatsApp deseni)
-                fontWeight = if (room.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (room.unreadCount > 0 || typing) FontWeight.SemiBold else FontWeight.Normal,
             )
         }
         Spacer(Modifier.size(8.dp))
@@ -302,7 +323,19 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
             }
             Column(Modifier.weight(1f)) {
                 Text(viewModel.displayName(room), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                Text(roomTypeTr(room.type), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Öncelik: "yazıyor…" > "çevrimiçi" > oda türü
+                val yaziyor = viewModel.isTyping(room.id)
+                val online = viewModel.isPeerOnline(room)
+                Text(
+                    when {
+                        yaziyor -> "yazıyor…"
+                        online -> "çevrimiçi"
+                        else -> roomTypeTr(room.type)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (yaziyor || online) Color(0xFF22C55E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (yaziyor || online) FontWeight.SemiBold else FontWeight.Normal,
+                )
             }
             IconButton(onClick = { viewModel.loadMessages(room.id) }) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Yenile", tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -374,7 +407,7 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                     } else {
                         OutlinedTextField(
                             value = draft,
-                            onValueChange = { draft = it },
+                            onValueChange = { draft = it; viewModel.onTyping(room.id) },
                             placeholder = { Text("Mesaj yaz…") },
                             shape = RoundedCornerShape(24.dp),
                             maxLines = 4,

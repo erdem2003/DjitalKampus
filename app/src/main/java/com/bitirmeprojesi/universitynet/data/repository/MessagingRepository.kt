@@ -1,6 +1,7 @@
 package com.bitirmeprojesi.universitynet.data.repository
 
 import com.bitirmeprojesi.universitynet.data.network.MessagingApi
+import com.bitirmeprojesi.universitynet.data.network.RealtimeApi
 import com.bitirmeprojesi.universitynet.data.network.dto.DmRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
@@ -16,6 +17,7 @@ import javax.inject.Singleton
 @Singleton
 class MessagingRepository @Inject constructor(
     private val api: MessagingApi,
+    private val realtimeApi: RealtimeApi,
     private val authRepository: AuthRepository,
 ) {
 
@@ -46,4 +48,11 @@ class MessagingRepository @Inject constructor(
         api.markRead(authRepository.freshBearer(), roomId)
         Unit
     }
+
+    /** Kimler çevrimiçi (açılış durumu). Hata kritik değil → boş harita (nokta görünmez). */
+    suspend fun presence(userIds: List<String>): Map<String, Boolean> =
+        if (userIds.isEmpty()) emptyMap()
+        else runCatching {
+            realtimeApi.presence(authRepository.freshBearer(), userIds.joinToString(","))
+        }.getOrDefault(emptyMap())
 }

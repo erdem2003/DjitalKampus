@@ -49,6 +49,14 @@ class AppSocketManager @Inject constructor(
     private val _feedIncoming = MutableSharedFlow<FeedItemDto>(extraBufferCapacity = 32)
     val feedIncoming: SharedFlow<FeedItemDto> = _feedIncoming.asSharedFlow()
 
+    // Çevrimiçi/çevrimdışı: (user_id, online). Yalnız ODA PAYLAŞTIĞIN kişiler için gelir.
+    private val _presence = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 64)
+    val presence: SharedFlow<Pair<String, Boolean>> = _presence.asSharedFlow()
+
+    // "yazıyor": (room_id, user_id). Efemer — kaçarsa sorun değil, 4 sn sonra zaten söner.
+    private val _typing = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 64)
+    val typing: SharedFlow<Pair<String, String>> = _typing.asSharedFlow()
+
     /** Taze token al → WS aç. Zaten aktifse hiçbir şey yapmaz. */
     fun connect() {
         if (active) return
@@ -71,6 +79,12 @@ class AppSocketManager @Inject constructor(
         }
     }
 
+    /** "Yazıyor" sinyali gönder (soketten). Mesaj GÖNDERME hâlâ REST — bu yalnız efemer sinyal.
+     *  Sunucu odanın üyesi olup olmadığını doğrular; değilsen sessizce yok sayar. */
+    fun sendTyping(roomId: String) {
+        webSocket?.send("""{"type":"typing","room_id":"$roomId"}""")
+    }
+
     fun disconnect() {
         active = false
         webSocket?.close(1000, "logout")
@@ -84,6 +98,14 @@ class AppSocketManager @Inject constructor(
                 when (env.type) {
                     "message.created" -> env.data?.let { _incoming.tryEmit(gson.fromJson(it, MessageDto::class.java)) }
                     "feed.created" -> env.data?.let { _feedIncoming.tryEmit(gson.fromJson(it, FeedItemDto::class.java)) }
+                    "presence.changed" -> env.data?.let {
+                        val o = it.asJsonObject
+                        _presence.tryEmit(o["user_id"].asString to o["online"].asBoolean)
+                    }
+                    "typing" -> env.data?.let {
+                        val o = it.asJsonObject
+                        _typing.tryEmit(o["room_id"].asString to o["user_id"].asString)
+                    }
                 }
             }
         }

@@ -10,6 +10,7 @@ import com.bitirmeprojesi.universitynet.data.network.IdentityApi
 import com.bitirmeprojesi.universitynet.data.network.MediaApi
 import com.bitirmeprojesi.universitynet.data.network.MessagingApi
 import com.bitirmeprojesi.universitynet.data.network.NotificationApi
+import com.bitirmeprojesi.universitynet.data.network.RealtimeApi
 import com.google.gson.Gson
 import dagger.Module
 import dagger.Provides
@@ -95,6 +96,11 @@ object NetworkModule {
     @Singleton
     fun provideMessagingApi(retrofit: Retrofit): MessagingApi =
         retrofit.create(MessagingApi::class.java)
+
+    /** realtime-gateway REST (presence). WebSocket ayrı — AppSocketManager. */
+    @Provides
+    @Singleton
+    fun provideRealtimeApi(retrofit: Retrofit): RealtimeApi = retrofit.create(RealtimeApi::class.java)
 
     // MediaApi — dosya yükleme (multipart), aynı gateway base URL.
     @Provides
