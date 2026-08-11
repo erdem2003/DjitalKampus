@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Photo
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.CircularProgressIndicator
@@ -108,12 +110,21 @@ fun MessagesScreen(
     viewModel: MessagesViewModel = hiltViewModel(),
 ) {
     val room = viewModel.selectedRoom
-    if (room == null) {
-        RoomList(viewModel, onLoggedOut, showLogout)
-    } else {
-        BackHandler { viewModel.backToRooms() }
-        ChatView(viewModel, room)
+    when {
+        // Grup kurma ekranı listenin YERİNE geçer (kabuk sekmesi değişmez, geri tuşu iptal eder).
+        viewModel.groupCreating -> {
+            BackHandler { viewModel.cancelGroupCreate() }
+            // Kurulunca VM odayı seçer → bu blok kapanır, sohbet açılır; ek işe gerek yok.
+            GroupCreateScreen(viewModel) {}
+        }
+        room == null -> RoomList(viewModel, onLoggedOut, showLogout)
+        else -> {
+            BackHandler { viewModel.backToRooms() }
+            ChatView(viewModel, room)
+        }
     }
+    // Grup üyeleri alt sayfası — grup sohbetinin başlığına dokununca açılır.
+    if (viewModel.membersOpen) GroupMembersSheet(viewModel)
     // Kişi kartı iki görünümün de ÜSTÜNDE durur (hem listede hem sohbette açılabilsin).
     ProfilKarti(viewModel)
 }
@@ -130,6 +141,9 @@ private fun RoomList(viewModel: MessagesViewModel, onLoggedOut: () -> Unit, show
                 Text("Sohbetler", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
                 Text("Ders odalarındaki mesajlar", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            IconButton(onClick = viewModel::startGroupCreate) {
+                Icon(Icons.Filled.GroupAdd, contentDescription = "Yeni grup", tint = Brand)
+            }
             IconButton(onClick = viewModel::loadRooms) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Yenile", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -140,7 +154,26 @@ private fun RoomList(viewModel: MessagesViewModel, onLoggedOut: () -> Unit, show
             }
         }
 
+        // Arama — Keşfet'teki kutunun aynısı; oda adı/kişi adı + son mesaj metninde arar (mobilde süzülür).
+        OutlinedTextField(
+            value = viewModel.roomQuery,
+            onValueChange = viewModel::onRoomQueryChange,
+            placeholder = { Text("Sohbetlerde ara…") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (viewModel.roomQuery.isNotBlank()) {
+                    IconButton(onClick = { viewModel.onRoomQueryChange("") }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Aramayı temizle")
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+        )
+
         Box(Modifier.fillMaxSize()) {
+            val odalar = viewModel.filteredRooms
             when {
                 viewModel.isLoading && viewModel.rooms.isEmpty() ->
                     CircularProgressIndicator(color = Brand, modifier = Modifier.align(Alignment.Center))
@@ -149,13 +182,16 @@ private fun RoomList(viewModel: MessagesViewModel, onLoggedOut: () -> Unit, show
                     CenterText(viewModel.errorMessage!!, MaterialTheme.colorScheme.error)
 
                 viewModel.rooms.isEmpty() ->
-                    CenterIconText(Icons.Outlined.ChatBubbleOutline, "Henüz sohbet yok.\nBir derse kaydedildiğinde odası burada görünür.")
+                    CenterIconText(Icons.Outlined.ChatBubbleOutline, "Henüz sohbet yok.\nBir derse kaydedildiğinde odası burada görünür.\nSağ üstteki düğmeyle grup kurabilirsin.")
+
+                odalar.isEmpty() ->
+                    CenterIconText(Icons.Outlined.ChatBubbleOutline, "Aramaya uyan sohbet yok.")
 
                 else -> LazyColumn(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(viewModel.rooms, key = { it.id }) { r ->
+                    items(odalar, key = { it.id }) { r ->
                         RoomRow(
                             room = r,
                             title = viewModel.displayName(r),
@@ -349,10 +385,17 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
             Column(
                 Modifier
                     .weight(1f)
-                    // DM'de başlığa dokun → karşı tarafın kartı (ders/grup odasında kart yok)
-                    .clickable(enabled = room.type == "dm" && room.peerId != null) {
-                        room.peerId?.let {
-                            viewModel.openProfile(it, viewModel.displayName(room), null, room.peerAvatarMediaId)
+                    // Başlığa dokun → DM'de karşı tarafın kartı, GRUPTA üye listesi (ders odasında yok:
+                    // üyeliği academic olayları yönetir, buradan değiştirilemez).
+                    .clickable(
+                        enabled = (room.type == "dm" && room.peerId != null) || room.type == "group"
+                    ) {
+                        if (room.type == "group") {
+                            viewModel.openMembers()
+                        } else {
+                            room.peerId?.let {
+                                viewModel.openProfile(it, viewModel.displayName(room), null, room.peerAvatarMediaId)
+                            }
                         }
                     },
             ) {
@@ -364,6 +407,7 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                     when {
                         yaziyor -> "yazıyor…"
                         online -> "çevrimiçi"
+                        room.type == "group" -> "Grup · üyeleri gör"
                         else -> roomTypeTr(room.type)
                     },
                     style = MaterialTheme.typography.bodySmall,

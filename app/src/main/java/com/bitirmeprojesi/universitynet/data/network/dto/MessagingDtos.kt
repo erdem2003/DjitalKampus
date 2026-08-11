@@ -33,6 +33,25 @@ data class RoomDto(
 // POST /messaging/rooms/dm gövdesi — karşı kullanıcının identity id'si.
 data class DmRequest(@SerializedName("peer_id") val peerId: String)
 
+// POST /messaging/rooms/group — grup kur (kurucu otomatik "admin" üye olur).
+data class GroupRequest(
+    val name: String,
+    @SerializedName("member_ids") val memberIds: List<String>,
+)
+
+// POST /messaging/rooms/{id}/members — gruba üye ekle.
+data class AddMembersRequest(@SerializedName("user_ids") val userIds: List<String>)
+
+// GET /messaging/rooms/{id}/members — oda üyesi. Ad/avatar users_read projeksiyonundan gelir;
+// projeksiyon henüz gelmemişse null → mobil baş harf rozeti çizer.
+data class RoomMemberDto(
+    @SerializedName("user_id") val userId: String,
+    val role: String? = null,                    // grup: admin | member (ders odasında teacher/student)
+    @SerializedName("joined_at") val joinedAt: String = "",
+    @SerializedName("full_name") val fullName: String? = null,
+    @SerializedName("avatar_media_id") val avatarMediaId: String? = null,
+)
+
 // GET /rooms/{id}/messages — mesaj. sender_id = identity user_id (isim mobilde çözülür/hizalanır).
 // media_id doluysa mesaj medyalı → mobil /media/{id}/raw ile içeriği çeker; media_kind baloncuğu belirler.
 data class MessageDto(

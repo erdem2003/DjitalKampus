@@ -23,6 +23,7 @@ import com.bitirmeprojesi.universitynet.data.network.dto.DirectoryProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.PublicProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
+import com.bitirmeprojesi.universitynet.data.network.dto.RoomMemberDto
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
 import com.bitirmeprojesi.universitynet.data.repository.MediaScope
 import com.bitirmeprojesi.universitynet.data.repository.AcademicRepository
@@ -72,6 +73,10 @@ class MessagesViewModel @Inject constructor(
     val myUserId: String = auth.currentUserId().orEmpty()   // mesaj hizalaması (kendi mi?)
 
     var rooms by mutableStateOf<List<RoomDto>>(emptyList())
+        private set
+
+    // Sohbet listesi araması — Keşfet'teki gibi MOBİLDE süzülür (oda sayısı küçük, sunucuya gerek yok).
+    var roomQuery by mutableStateOf("")
         private set
     var selectedRoom by mutableStateOf<RoomDto?>(null)
         private set
@@ -214,6 +219,20 @@ class MessagesViewModel @Inject constructor(
         !room.peerName.isNullOrBlank() -> room.peerName
         else -> namesById[room.peerId] ?: "Kullanıcı"
     }
+
+    fun onRoomQueryChange(q: String) { roomQuery = q }
+
+    /** Sohbet listesi: oda adına/DM'de kişi adına ve son mesaj metnine göre süzülür.
+     *  Sıralama bozulmaz (sunucu son mesaja göre sıralı gönderiyor). */
+    val filteredRooms: List<RoomDto>
+        get() {
+            val q = roomQuery.trim().lowercase()
+            if (q.isBlank()) return rooms
+            return rooms.filter { r ->
+                displayName(r).lowercase().contains(q) ||
+                    (r.lastMessageContent?.lowercase()?.contains(q) == true)
+            }
+        }
 
     /** Sohbet listesi önizleme satırı: "Ali: merhaba" / "📷 Fotoğraf" / "" (hiç mesaj yok).
      *  Medya metnini İSTEMCİ üretir — sunucu yalnız media_kind gönderir (dil/emoji sunucuya sızmaz). */
@@ -379,6 +398,7 @@ class MessagesViewModel @Inject constructor(
 
     fun openRoom(room: RoomDto) {
         selectedRoom = room
+        members = emptyList()        // önceki grubun üyeleri sızmasın (amGroupAdmin yanlış hesaplanır)
         loadMessages(room.id)
         if (room.unreadCount > 0) markRoomRead(room.id)   // açtın → okundu
     }
@@ -386,7 +406,108 @@ class MessagesViewModel @Inject constructor(
     fun backToRooms() {
         selectedRoom = null
         messages = emptyList()
+        members = emptyList()
         errorMessage = null
+    }
+
+    // ── Gruplar (F5) ─────────────────────────────────────────────────────────
+    // Grup KURMA ekranı: ad + rehberden çoklu kişi seçimi (Keşfet listesi yeniden kullanılır).
+    var groupCreating by mutableStateOf(false); private set    // ekran açık mı
+    var groupName by mutableStateOf(""); private set
+    var groupPicked by mutableStateOf<Set<String>>(emptySet()); private set
+    var groupBusy by mutableStateOf(false); private set        // kurma/üye işlemi sürüyor
+
+    // Açık grubun üye listesi (grup ekranı) + benim o gruptaki rolüm.
+    var members by mutableStateOf<List<RoomMemberDto>>(emptyList()); private set
+    var membersOpen by mutableStateOf(false); private set
+
+    fun startGroupCreate() {
+        groupCreating = true; groupName = ""; groupPicked = emptySet()
+        errorMessage = null      // sohbetten kalan hata yeni ekranda görünmesin
+    }
+    fun cancelGroupCreate() { groupCreating = false }
+    fun onGroupNameChange(v: String) { groupName = v }
+    fun toggleGroupPick(userId: String) {
+        groupPicked = if (userId in groupPicked) groupPicked - userId else groupPicked + userId
+    }
+
+    /** Grubu kur → odayı aç. Kurucu sunucuda otomatik yönetici olur. */
+    fun createGroup(onOpened: () -> Unit = {}) {
+        val ad = groupName.trim()
+        if (ad.isBlank() || groupBusy) return
+        groupBusy = true; errorMessage = null
+        viewModelScope.launch {
+            messaging.createGroup(ad, groupPicked.toList())
+                .onSuccess { room ->
+                    groupCreating = false
+                    loadRooms()
+                    selectedRoom = room
+                    members = emptyList()
+                    loadMessages(room.id)
+                    onOpened()
+                }
+                .onFailure { errorMessage = it.toMessage() }
+            groupBusy = false
+        }
+    }
+
+    /** Grup başlığına dokununca: üye listesini aç (sunucudan tazele). */
+    fun openMembers() {
+        val room = selectedRoom ?: return
+        membersOpen = true
+        viewModelScope.launch {
+            messaging.members(room.id)
+                .onSuccess { members = it }
+                .onFailure { errorMessage = it.toMessage() }
+        }
+    }
+
+    fun closeMembers() { membersOpen = false }
+
+    /** Bu odada yönetici miyim (üye ekle/çıkar düğmeleri buna göre görünür). */
+    val amGroupAdmin: Boolean
+        get() = members.firstOrNull { it.userId == myUserId }?.role == "admin"
+
+    /** Rehberde olup gruba HENÜZ eklenmemiş kişiler (üye ekle listesi). */
+    val addableUsers: List<UserDto>
+        get() {
+            val uyeler = members.map { it.userId }.toSet()
+            return people.filter { it.role != "admin" && it.id !in uyeler }
+        }
+
+    fun addMembers(userIds: List<String>) {
+        val room = selectedRoom ?: return
+        if (userIds.isEmpty() || groupBusy) return
+        groupBusy = true
+        viewModelScope.launch {
+            messaging.addMembers(room.id, userIds)
+                .onSuccess { members = it }
+                .onFailure { errorMessage = it.toMessage() }
+            groupBusy = false
+        }
+    }
+
+    fun removeMember(userId: String) {
+        val room = selectedRoom ?: return
+        viewModelScope.launch {
+            messaging.removeMember(room.id, userId)
+                .onSuccess { members = members.filterNot { it.userId == userId } }
+                .onFailure { errorMessage = it.toMessage() }
+        }
+    }
+
+    /** Gruptan ayrıl → oda listeden düşer, sohbet kapanır. */
+    fun leaveGroup() {
+        val room = selectedRoom ?: return
+        viewModelScope.launch {
+            messaging.leaveRoom(room.id)
+                .onSuccess {
+                    membersOpen = false
+                    backToRooms()
+                    loadRooms()
+                }
+                .onFailure { errorMessage = it.toMessage() }
+        }
     }
 
     fun loadMessages(roomId: String) {
