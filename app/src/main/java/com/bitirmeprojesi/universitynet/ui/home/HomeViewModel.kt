@@ -11,6 +11,7 @@ import com.bitirmeprojesi.universitynet.data.network.dto.CreateFeedItemRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.FacultyDto
 import com.bitirmeprojesi.universitynet.data.network.dto.FeedItemDto
+import com.bitirmeprojesi.universitynet.data.repository.MediaScope
 import com.bitirmeprojesi.universitynet.data.repository.AcademicRepository
 import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
 import com.bitirmeprojesi.universitynet.data.repository.FeedRepository
@@ -134,7 +135,7 @@ class HomeViewModel @Inject constructor(
             if (uri != null) {
                 val bytes = downsizeImageToJpeg(context, uri)
                 if (bytes == null) { error = "Görsel okunamadı."; isPosting = false; return@launch }
-                val up = media.upload(bytes, "feed.jpg", "image/jpeg")
+                val up = media.upload(bytes, "feed.jpg", "image/jpeg", MediaScope.PUBLIC)   // feed görseli akışta herkese açık
                 if (up.isFailure) { error = "Görsel yüklenemedi."; isPosting = false; return@launch }
                 mediaId = up.getOrNull()?.id
             }

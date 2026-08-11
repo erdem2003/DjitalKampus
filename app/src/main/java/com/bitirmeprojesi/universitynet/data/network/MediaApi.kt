@@ -9,6 +9,7 @@ import retrofit2.http.Multipart
 import retrofit2.http.POST
 import retrofit2.http.Part
 import retrofit2.http.Path
+import retrofit2.http.Query
 import retrofit2.http.Streaming
 
 /**
@@ -19,11 +20,16 @@ import retrofit2.http.Streaming
 interface MediaApi {
 
     // Dosya yükle → MediaDto (id = "fiş"). Gateway 'media' prefix'ini soyar → media-service /upload.
+    // scope = dosyayı KİM görebilir: "public" (avatar/feed) · "room:<odaId>" (mesaj eki) ·
+    // "course:<dersId>" (materyal/ödev/teslim). Gönderilmezse sunucu "private" sayar (yalnız yükleyen)
+    // → mesaj eki kapsamsız yüklenirse karşı taraf göremez. Sunucu indirmede bu kapsamı
+    // ilgili servise sorarak doğrular (oda üyeliği / ders erişimi).
     @Multipart
     @POST("media/upload")
     suspend fun upload(
         @Header("Authorization") bearer: String,
         @Part file: MultipartBody.Part,
+        @Query("scope") scope: String,
     ): MediaDto
 
     // Metadata (ad + MIME) — belgeyi doğru uygulamada açmak için indirmeden önce çekilir.

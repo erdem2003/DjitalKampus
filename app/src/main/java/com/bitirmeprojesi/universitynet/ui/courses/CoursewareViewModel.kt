@@ -14,6 +14,7 @@ import androidx.lifecycle.viewModelScope
 import com.bitirmeprojesi.universitynet.data.network.dto.AssignmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MaterialDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SubmissionRowDto
+import com.bitirmeprojesi.universitynet.data.repository.MediaScope
 import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
 import com.bitirmeprojesi.universitynet.data.repository.CoursewareRepository
 import com.bitirmeprojesi.universitynet.data.repository.DirectoryRepository
@@ -258,7 +259,8 @@ class CoursewareViewModel @Inject constructor(
         if (bytes == null) { error = "Dosya okunamadı."; return null }
         val name = fileName(uri)
         val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-        return media.upload(bytes, name, mime).getOrElse { error = "Dosya yüklenemedi."; null }?.id
+        return media.upload(bytes, name, mime, MediaScope.course(courseId))   // yalnız dersin üyeleri
+            .getOrElse { error = "Dosya yüklenemedi."; null }?.id
     }
 
     private fun fileName(uri: Uri): String {

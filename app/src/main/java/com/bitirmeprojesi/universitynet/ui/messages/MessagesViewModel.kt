@@ -23,6 +23,7 @@ import com.bitirmeprojesi.universitynet.data.network.dto.DirectoryProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
+import com.bitirmeprojesi.universitynet.data.repository.MediaScope
 import com.bitirmeprojesi.universitynet.data.repository.AcademicRepository
 import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
 import com.bitirmeprojesi.universitynet.data.repository.DirectoryRepository
@@ -287,7 +288,7 @@ class MessagesViewModel @Inject constructor(
                 return@launch
             }
             val text = caption.trim().ifBlank { null }
-            media.upload(bytes, att.fileName, att.mime)
+            media.upload(bytes, att.fileName, att.mime, MediaScope.room(room.id))   // yalnız oda üyeleri
                 .onSuccess { m ->
                     messaging.send(room.id, content = text, mediaId = m.id, mediaKind = m.kind)
                         .onSuccess { appendMessage(it); pendingAttachment = null }   // başarı → önizlemeyi kapat
@@ -345,7 +346,7 @@ class MessagesViewModel @Inject constructor(
             if (bytes == null) {
                 errorMessage = "Kayıt okunamadı."
             } else {
-                media.upload(bytes, "ses.m4a", "audio/mp4")
+                media.upload(bytes, "ses.m4a", "audio/mp4", MediaScope.room(room.id))   // yalnız oda üyeleri
                     .onSuccess { m ->
                         messaging.send(room.id, mediaId = m.id, mediaKind = m.kind)
                             .onSuccess { appendMessage(it) }

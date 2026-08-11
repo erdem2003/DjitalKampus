@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bitirmeprojesi.universitynet.data.repository.MediaScope
 import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
 import com.bitirmeprojesi.universitynet.data.repository.MediaRepository
 import com.bitirmeprojesi.universitynet.util.downsizeImageToJpeg
@@ -65,7 +66,7 @@ class SettingsViewModel @Inject constructor(
                 uploading = false
                 return@launch
             }
-            media.upload(bytes, "avatar.jpg", "image/jpeg")
+            media.upload(bytes, "avatar.jpg", "image/jpeg", MediaScope.PUBLIC)   // avatarı herkes görür
                 .onSuccess { m ->
                     auth.setAvatar(m.id)
                         .onSuccess { u -> avatarMediaId = u.avatarMediaId }

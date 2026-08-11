@@ -18,11 +18,22 @@ class MediaRepository @Inject constructor(
     private val authRepository: AuthRepository,
 ) {
 
-    /** Baytları yükle (fileName + MIME ile). freshBearer → refresh mantığı tek yerde. */
-    suspend fun upload(bytes: ByteArray, fileName: String, mime: String): Result<MediaDto> = runCatching {
+    /**
+     * Baytları yükle (fileName + MIME ile). freshBearer → refresh mantığı tek yerde.
+     *
+     * [scope] dosyayı kimin görebileceğini belirler — sunucu indirmede bunu ilgili servise
+     * sorarak doğrular (bkz. [MediaScope]). Varsayılan "private": çağıran kapsam vermeyi
+     * unutursa dosya sızmaz, sadece yükleyen görür.
+     */
+    suspend fun upload(
+        bytes: ByteArray,
+        fileName: String,
+        mime: String,
+        scope: String = MediaScope.PRIVATE,
+    ): Result<MediaDto> = runCatching {
         val body = bytes.toRequestBody(mime.toMediaTypeOrNull())
         val part = MultipartBody.Part.createFormData("file", fileName, body)
-        api.upload(authRepository.freshBearer(), part)
+        api.upload(authRepository.freshBearer(), part, scope)
     }
 
     /** Metadata (ad + MIME) — belgeyi doğru uygulamada açmak için. */
