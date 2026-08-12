@@ -18,7 +18,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -50,11 +52,19 @@ private val Brand = Color(0xFF6A5AE0)
 @Composable
 fun MyCoursesScreen(title: String, viewModel: MyCoursesViewModel = hiltViewModel()) {
     var selected by remember { mutableStateOf<MyCourseDto?>(null) }
+    var showWeekly by remember { mutableStateOf(false) }
 
     // Ders seçiliyse detay (materyal/ödev); geri ile listeye dön.
     selected?.let { course ->
         BackHandler { selected = null }
         CourseDetailScreen(course = course, onBack = { selected = null })
+        return
+    }
+
+    // Haftalık program listenin yerine geçer; kapanınca saatler değişmiş olabilir → tazele.
+    if (showWeekly) {
+        BackHandler { showWeekly = false }
+        WeeklyScheduleScreen(onBack = { showWeekly = false; viewModel.load() })
         return
     }
 
@@ -64,6 +74,9 @@ fun MyCoursesScreen(title: String, viewModel: MyCoursesViewModel = hiltViewModel
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
+            IconButton(onClick = { showWeekly = true }) {
+                Icon(Icons.Filled.CalendarMonth, contentDescription = "Haftalık program", tint = Brand)
+            }
             IconButton(onClick = viewModel::load) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Yenile", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -110,6 +123,20 @@ private fun CourseCard(course: MyCourseDto, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text("${course.code} · ${course.name}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Text("${course.facultyName} · ${course.departmentName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            // Ders saatleri /courses/my ile birlikte geliyor → ayrı istek yok.
+            val program = course.schedule.orEmpty()
+            if (program.isNotEmpty()) {
+                Spacer(Modifier.size(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Schedule, contentDescription = null, tint = Brand, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                        program.joinToString("  ·  ") { oturumMetni(it.dayOfWeek, it.startTime, it.endTime, it.classroom) },
+                        style = MaterialTheme.typography.labelSmall, color = Brand,
+                    )
+                }
+            }
         }
     }
 }

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
@@ -92,7 +93,7 @@ import java.time.ZoneId
 fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: CoursewareViewModel = hiltViewModel()) {
     LaunchedEffect(course.id) { viewModel.start(course.id) }
     val context = LocalContext.current
-    // null = hub (3 kart); "materials"/"assignments"/"attendance" = ilgili bölüm tam ekran.
+    // null = hub (4 kart); "materials"/"assignments"/"attendance"/"schedule" = ilgili bölüm tam ekran.
     var section by remember { mutableStateOf<String?>(null) }
 
     // Yoklama kendi tam ekranı (QR üret/oku). Geri dönünce kart özeti tazelensin.
@@ -164,6 +165,7 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
                         when (section) {
                             "materials" -> "Materyaller"
                             "assignments" -> "Ödevler"
+                            "schedule" -> "Ders saatleri"
                             else -> "${course.facultyName} · ${course.departmentName}"
                         },
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -184,8 +186,9 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
                 when {
                     viewModel.isLoading && section != null && viewModel.materials.isEmpty() && viewModel.assignments.isEmpty() ->
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.Center))
-                    section == null -> CourseHub(viewModel) { section = it }
+                    section == null -> CourseHub(viewModel, course.schedule.orEmpty().size) { section = it }
                     section == "materials" -> MaterialsTab(viewModel)
+                    section == "schedule" -> CourseScheduleSection(course.id)
                     else -> AssignmentsTab(
                         viewModel,
                         pendingSubmissions = pendingSubmissions,
@@ -241,10 +244,12 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
     }
 }
 
-// ── Hub: 3 kart (Materyaller / Ödevler / Yoklama) ────────────────────────────
+// ── Hub: 4 kart (Ders saatleri / Materyaller / Ödevler / Yoklama) ────────────
 @Composable
-private fun CourseHub(viewModel: CoursewareViewModel, onOpen: (String) -> Unit) {
+private fun CourseHub(viewModel: CoursewareViewModel, slotCount: Int, onOpen: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Saat sayısı /courses/my yanıtından geliyor (ekstra istek yok); bölüm açılınca taze çekilir.
+        HubCard(Icons.Filled.Schedule, "Ders saatleri", if (slotCount > 0) "$slotCount oturum" else "Girilmemiş", Color(0xFF6A5AE0)) { onOpen("schedule") }
         HubCard(Icons.Filled.Description, "Materyaller", "${viewModel.materials.size} materyal", Color(0xFF3949AB)) { onOpen("materials") }
         HubCard(Icons.Filled.Assignment, "Ödevler", "${viewModel.assignments.size} ödev", Color(0xFF00897B)) { onOpen("assignments") }
         HubCard(Icons.Filled.QrCode2, "Yoklama", viewModel.attendanceSummary ?: "Yoklama", Color(0xFFE65100)) { onOpen("attendance") }

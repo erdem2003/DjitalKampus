@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,9 +21,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonRemove
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -37,6 +38,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +50,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentDto
-import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
+import com.bitirmeprojesi.universitynet.data.network.dto.ScheduleSlotDto
+import com.bitirmeprojesi.universitynet.ui.courses.CourseScheduleViewModel
+import com.bitirmeprojesi.universitynet.ui.courses.ScheduleSlotCreateDialog
+import com.bitirmeprojesi.universitynet.ui.courses.gunAdi
+import com.bitirmeprojesi.universitynet.ui.courses.saat
 import com.bitirmeprojesi.universitynet.ui.home.admin.common.AdminCoral
 import com.bitirmeprojesi.universitynet.ui.home.admin.common.AdminIndigo
 import com.bitirmeprojesi.universitynet.ui.home.admin.common.AdminTeal
@@ -168,7 +174,25 @@ private fun CourseDetail(viewModel: DerslerViewModel) {
             )
         }
 
+        // Toplu ekleme sonucu ("3 eklendi, 1 zaten ekliydi") — dokununca kapanır.
+        viewModel.bulkResultMessage?.let { msg ->
+            Text(
+                msg,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clickable { viewModel.consumeBulkResult() }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            // Ders saatleri (academic course_schedule — öğretmen tarafındakiyle AYNI uçlar)
+            AdminCourseSchedule(course.id)
+
+            Spacer(Modifier.height(20.dp))
+
             // Öğretmenler
             SectionRow("Öğretmenler", "Öğretmen ekle") { showTeacherPicker = true }
             Spacer(Modifier.height(8.dp))
@@ -208,19 +232,92 @@ private fun CourseDetail(viewModel: DerslerViewModel) {
     }
 
     if (showTeacherPicker) {
-        UserPickerDialog(
+        UserMultiPickerDialog(
             title = "Öğretmen ekle",
             candidates = viewModel.allTeachers.filter { it.id !in assignedTeacherIds },
-            onPick = { viewModel.assignTeacher(it.id); showTeacherPicker = false },
+            profileByUserId = viewModel.profileByUserId,
+            faculties = viewModel.faculties,
+            departments = viewModel.departments,
+            showClassFilter = false,             // öğretmende sınıf kavramı yok
+            isWorking = viewModel.isBulkWorking,
+            onConfirm = { ids -> viewModel.bulkAssignTeachers(ids) { showTeacherPicker = false } },
             onDismiss = { showTeacherPicker = false },
         )
     }
     if (showStudentPicker) {
-        UserPickerDialog(
+        UserMultiPickerDialog(
             title = "Öğrenci ekle",
             candidates = viewModel.allStudents.filter { it.id !in enrolledStudentIds },
-            onPick = { viewModel.enrollStudent(it.id); showStudentPicker = false },
+            profileByUserId = viewModel.profileByUserId,
+            faculties = viewModel.faculties,
+            departments = viewModel.departments,
+            showClassFilter = true,
+            isWorking = viewModel.isBulkWorking,
+            onConfirm = { ids -> viewModel.bulkEnrollStudents(ids) { showStudentPicker = false } },
             onDismiss = { showStudentPicker = false },
+        )
+    }
+}
+
+/**
+ * Ders saatleri — admin ders detayının ilk bölümü. Öğretmen tarafıyla AYNI ViewModel ve aynı
+ * ekleme diyaloğu kullanılır (ui.courses); burada yalnız yerleşim admin paneline uyarlanır:
+ * kaydırılan sütunun içinde olduğu için FAB değil "Saat ekle" satır düğmesi var.
+ */
+@Composable
+private fun AdminCourseSchedule(courseId: String, viewModel: CourseScheduleViewModel = hiltViewModel()) {
+    LaunchedEffect(courseId) { viewModel.start(courseId) }
+    var showAdd by remember { mutableStateOf(false) }
+    var duzenlenen by remember { mutableStateOf<ScheduleSlotDto?>(null) }
+
+    SectionRow("Ders saatleri", "Saat ekle") { showAdd = true }
+    Spacer(Modifier.height(8.dp))
+
+    viewModel.error?.let { msg ->
+        Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(6.dp))
+    }
+
+    if (viewModel.slots.isEmpty()) {
+        EmptyLine("Bu dersin haftalık saati girilmemiş.")
+    } else {
+        viewModel.slots.forEach { s ->
+            EntityCard(
+                icon = Icons.Outlined.Schedule,
+                accent = AdminIndigo,
+                title = "${gunAdi(s.dayOfWeek)} · ${saat(s.startTime)} – ${saat(s.endTime)}",
+                subtitle = s.classroom?.takeIf { it.isNotBlank() },
+                trailing = {
+                    Row {
+                        IconButton(onClick = { duzenlenen = s }) {
+                            Icon(Icons.Outlined.Edit, contentDescription = "Düzenle", tint = AdminTeal)
+                        }
+                        IconButton(onClick = { viewModel.deleteSlot(s.id) }) {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Sil", tint = AdminCoral)
+                        }
+                    }
+                },
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+
+    if (showAdd) {
+        ScheduleSlotCreateDialog(
+            isWorking = viewModel.isWorking,
+            onConfirm = { gun, bas, bit, derslik -> viewModel.addSlot(gun, bas, bit, derslik) { showAdd = false } },
+            onDismiss = { showAdd = false },
+        )
+    }
+
+    duzenlenen?.let { s ->
+        ScheduleSlotCreateDialog(
+            isWorking = viewModel.isWorking,
+            onConfirm = { gun, bas, bit, derslik ->
+                viewModel.updateSlot(s.id, gun, bas, bit, derslik) { duzenlenen = null }
+            },
+            onDismiss = { duzenlenen = null },
+            mevcut = s,
         )
     }
 }
@@ -312,32 +409,5 @@ private fun CreateCourseDialog(
     )
 }
 
-@Composable
-private fun UserPickerDialog(
-    title: String,
-    candidates: List<UserDto>,
-    onPick: (UserDto) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            if (candidates.isEmpty()) {
-                Text("Eklenecek uygun kullanıcı yok.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    items(candidates, key = { it.id }) { u ->
-                        Column(
-                            Modifier.fillMaxWidth().clickable { onPick(u) }.padding(vertical = 10.dp),
-                        ) {
-                            Text(u.fullName, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text(u.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Kapat") } },
-    )
-}
+// NOT: eski tekli `UserPickerDialog` kaldırıldı — yerine süzgeçli + çoklu seçimli
+// `UserMultiPickerDialog` geçti (tek kişi eklemek isteyen tek kutu işaretler).

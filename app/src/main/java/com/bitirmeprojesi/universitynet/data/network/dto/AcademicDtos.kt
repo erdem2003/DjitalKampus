@@ -112,13 +112,64 @@ data class MyCourseDto(
     @SerializedName("department_name") val departmentName: String,
     @SerializedName("faculty_id") val facultyId: String,
     @SerializedName("faculty_name") val facultyName: String,
+    // Dersin haftalık oturumları. Gson eksik alanı null bırakır → orEmpty() ile güvenli liste.
+    val schedule: List<ScheduleSlotDto>? = null,
+)
+
+// ── Ders programı (haftalık saatler) ─────────────────────────────────────────
+// day_of_week: 0=Pazartesi ... 6=Pazar. Saatler backend'den "09:00:00" biçiminde gelir.
+data class ScheduleSlotDto(
+    val id: String,
+    @SerializedName("course_id") val courseId: String,
+    @SerializedName("day_of_week") val dayOfWeek: Int,
+    @SerializedName("start_time") val startTime: String,
+    @SerializedName("end_time") val endTime: String,
+    val classroom: String? = null,
+)
+
+// POST /courses/{id}/schedule — saat "09:00" olarak gönderilir (backend time'a çevirir).
+data class ScheduleSlotCreate(
+    @SerializedName("day_of_week") val dayOfWeek: Int,
+    @SerializedName("start_time") val startTime: String,
+    @SerializedName("end_time") val endTime: String,
+    val classroom: String? = null,
+)
+
+// PATCH /courses/{id}/schedule/{slotId} — kısmi; null alan JSON'a yazılmaz → backend eskisini korur.
+// classroom'u SİLMEK için boş string gönderilir (null "dokunma" demek).
+data class ScheduleSlotUpdate(
+    @SerializedName("day_of_week") val dayOfWeek: Int? = null,
+    @SerializedName("start_time") val startTime: String? = null,
+    @SerializedName("end_time") val endTime: String? = null,
+    val classroom: String? = null,
+)
+
+// GET /schedule/my — kullanıcının haftalık programı (oturum + ders adı), gün+saat sıralı.
+data class MyScheduleDto(
+    val id: String,
+    @SerializedName("course_id") val courseId: String,
+    val code: String,
+    val name: String,
+    @SerializedName("day_of_week") val dayOfWeek: Int,
+    @SerializedName("start_time") val startTime: String,
+    @SerializedName("end_time") val endTime: String,
+    val classroom: String? = null,
 )
 
 // GET /academic/directory — kim hangi bölümde (Keşfet ekranı, identity rehberiyle user_id'den birleşir).
+// faculty_id + class_year: admin'in derse toplu ekleme süzgeci (öğretmende class_year null).
 data class DirectoryProfileDto(
     @SerializedName("user_id") val userId: String,
     val role: String,
     @SerializedName("department_id") val departmentId: String?,
     @SerializedName("department_name") val departmentName: String?,
+    @SerializedName("faculty_id") val facultyId: String? = null,
     @SerializedName("faculty_name") val facultyName: String?,
+    @SerializedName("class_year") val classYear: Int? = null,
 )
+
+// ── Toplu atama (derse çoklu öğrenci/öğretmen) ───────────────────────────────
+data class BulkUserIdsRequest(@SerializedName("user_ids") val userIds: List<String>)
+
+// Zaten kayıtlı olanlar hata değil "skipped" sayılır → "tümünü seç" güvenli.
+data class BulkResultDto(val added: List<String>, val skipped: Int)

@@ -1,5 +1,7 @@
 package com.bitirmeprojesi.universitynet.data.network
 
+import com.bitirmeprojesi.universitynet.data.network.dto.BulkResultDto
+import com.bitirmeprojesi.universitynet.data.network.dto.BulkUserIdsRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.CourseCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.CourseDto
 import com.bitirmeprojesi.universitynet.data.network.dto.CourseTeacherCreate
@@ -15,6 +17,10 @@ import com.bitirmeprojesi.universitynet.data.network.dto.FacultyCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.FacultyDto
 import com.bitirmeprojesi.universitynet.data.network.dto.FacultyUpdate
 import com.bitirmeprojesi.universitynet.data.network.dto.MyCourseDto
+import com.bitirmeprojesi.universitynet.data.network.dto.MyScheduleDto
+import com.bitirmeprojesi.universitynet.data.network.dto.ScheduleSlotCreate
+import com.bitirmeprojesi.universitynet.data.network.dto.ScheduleSlotDto
+import com.bitirmeprojesi.universitynet.data.network.dto.ScheduleSlotUpdate
 import com.bitirmeprojesi.universitynet.data.network.dto.StatsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileUpsert
@@ -47,6 +53,40 @@ interface AcademicApi {
     // Kim hangi bölümde (Keşfet ekranı). identity /users/directory ile user_id'den birleşir.
     @GET("academic/directory")
     suspend fun directory(@Header("Authorization") bearer: String): List<DirectoryProfileDto>
+
+    // ── Ders programı ─────────────────────────────────────────────────────────
+    // Kullanıcının haftalık programı (öğrenci=kayıtlı dersleri, öğretmen=verdiği dersler).
+    @GET("academic/schedule/my")
+    suspend fun mySchedule(@Header("Authorization") bearer: String): List<MyScheduleDto>
+
+    @GET("academic/courses/{id}/schedule")
+    suspend fun listSchedule(
+        @Header("Authorization") bearer: String,
+        @Path("id") courseId: String,
+    ): List<ScheduleSlotDto>
+
+    // Yazma: admin YA DA bu dersin öğretmeni (backend karar verir; değilse 403).
+    @POST("academic/courses/{id}/schedule")
+    suspend fun createSlot(
+        @Header("Authorization") bearer: String,
+        @Path("id") courseId: String,
+        @Body body: ScheduleSlotCreate,
+    ): ScheduleSlotDto
+
+    @PATCH("academic/courses/{id}/schedule/{slotId}")
+    suspend fun updateSlot(
+        @Header("Authorization") bearer: String,
+        @Path("id") courseId: String,
+        @Path("slotId") slotId: String,
+        @Body body: ScheduleSlotUpdate,
+    ): ScheduleSlotDto
+
+    @DELETE("academic/courses/{id}/schedule/{slotId}")
+    suspend fun deleteSlot(
+        @Header("Authorization") bearer: String,
+        @Path("id") courseId: String,
+        @Path("slotId") slotId: String,
+    ): Response<Unit>
 
     // ── Fakülte ─────────────────────────────────────────────────────────────
     @GET("academic/faculties")
@@ -139,6 +179,14 @@ interface AcademicApi {
         @Body body: CourseTeacherCreate,
     ): CourseTeacherDto
 
+    // Toplu atama: süzgeçle seçilen herkes TEK istekte. Zaten atalı olanlar sessizce atlanır.
+    @POST("academic/courses/{id}/teachers/bulk")
+    suspend fun assignTeachersBulk(
+        @Header("Authorization") bearer: String,
+        @Path("id") courseId: String,
+        @Body body: BulkUserIdsRequest,
+    ): BulkResultDto
+
     @DELETE("academic/courses/{id}/teachers/{teacherId}")
     suspend fun unassignTeacher(
         @Header("Authorization") bearer: String,
@@ -159,6 +207,13 @@ interface AcademicApi {
         @Path("id") courseId: String,
         @Body body: EnrollmentCreate,
     ): EnrollmentDto
+
+    @POST("academic/courses/{id}/students/bulk")
+    suspend fun enrollStudentsBulk(
+        @Header("Authorization") bearer: String,
+        @Path("id") courseId: String,
+        @Body body: BulkUserIdsRequest,
+    ): BulkResultDto
 
     @DELETE("academic/courses/{id}/students/{studentId}")
     suspend fun unenrollStudent(

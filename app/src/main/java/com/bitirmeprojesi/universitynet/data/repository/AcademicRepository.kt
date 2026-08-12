@@ -1,6 +1,8 @@
 package com.bitirmeprojesi.universitynet.data.repository
 
 import com.bitirmeprojesi.universitynet.data.network.AcademicApi
+import com.bitirmeprojesi.universitynet.data.network.dto.BulkResultDto
+import com.bitirmeprojesi.universitynet.data.network.dto.BulkUserIdsRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.CourseCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.CourseDto
 import com.bitirmeprojesi.universitynet.data.network.dto.CourseTeacherCreate
@@ -16,6 +18,10 @@ import com.bitirmeprojesi.universitynet.data.network.dto.FacultyCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.FacultyDto
 import com.bitirmeprojesi.universitynet.data.network.dto.FacultyUpdate
 import com.bitirmeprojesi.universitynet.data.network.dto.MyCourseDto
+import com.bitirmeprojesi.universitynet.data.network.dto.MyScheduleDto
+import com.bitirmeprojesi.universitynet.data.network.dto.ScheduleSlotCreate
+import com.bitirmeprojesi.universitynet.data.network.dto.ScheduleSlotDto
+import com.bitirmeprojesi.universitynet.data.network.dto.ScheduleSlotUpdate
 import com.bitirmeprojesi.universitynet.data.network.dto.StatsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileUpsert
@@ -47,6 +53,15 @@ class AcademicRepository @Inject constructor(
     // Kim hangi bölümde (Keşfet ekranı — identity rehberiyle user_id'den birleşir).
     suspend fun directory(): Result<List<DirectoryProfileDto>> = call { api.directory(it) }
 
+    // ── Ders programı (haftalık saatler) ───────────────────────────────────
+    suspend fun mySchedule(): Result<List<MyScheduleDto>> = call { api.mySchedule(it) }
+    suspend fun listSchedule(courseId: String): Result<List<ScheduleSlotDto>> = call { api.listSchedule(it, courseId) }
+    suspend fun createSlot(courseId: String, dayOfWeek: Int, startTime: String, endTime: String, classroom: String?): Result<ScheduleSlotDto> =
+        call { api.createSlot(it, courseId, ScheduleSlotCreate(dayOfWeek, startTime, endTime, classroom)) }
+    suspend fun updateSlot(courseId: String, slotId: String, dayOfWeek: Int?, startTime: String?, endTime: String?, classroom: String?): Result<ScheduleSlotDto> =
+        call { api.updateSlot(it, courseId, slotId, ScheduleSlotUpdate(dayOfWeek, startTime, endTime, classroom)) }
+    suspend fun deleteSlot(courseId: String, slotId: String): Result<Unit> = call { api.deleteSlot(it, courseId, slotId).unit() }
+
     // ── Fakülte ───────────────────────────────────────────────────────────
     suspend fun listFaculties(): Result<List<FacultyDto>> = call { api.listFaculties(it) }
     suspend fun createFaculty(name: String): Result<FacultyDto> = call { api.createFaculty(it, FacultyCreate(name)) }
@@ -68,11 +83,15 @@ class AcademicRepository @Inject constructor(
     // ── Derse öğretmen atama ────────────────────────────────────────────────
     suspend fun listCourseTeachers(courseId: String): Result<List<CourseTeacherDto>> = call { api.listCourseTeachers(it, courseId) }
     suspend fun assignTeacher(courseId: String, teacherId: String): Result<CourseTeacherDto> = call { api.assignTeacher(it, courseId, CourseTeacherCreate(teacherId)) }
+    suspend fun assignTeachersBulk(courseId: String, teacherIds: List<String>): Result<BulkResultDto> =
+        call { api.assignTeachersBulk(it, courseId, BulkUserIdsRequest(teacherIds)) }
     suspend fun unassignTeacher(courseId: String, teacherId: String): Result<Unit> = call { api.unassignTeacher(it, courseId, teacherId).unit() }
 
     // ── Derse öğrenci kaydı ─────────────────────────────────────────────────
     suspend fun listCourseStudents(courseId: String): Result<List<EnrollmentDto>> = call { api.listCourseStudents(it, courseId) }
     suspend fun enrollStudent(courseId: String, studentId: String): Result<EnrollmentDto> = call { api.enrollStudent(it, courseId, EnrollmentCreate(studentId)) }
+    suspend fun enrollStudentsBulk(courseId: String, studentIds: List<String>): Result<BulkResultDto> =
+        call { api.enrollStudentsBulk(it, courseId, BulkUserIdsRequest(studentIds)) }
     suspend fun unenrollStudent(courseId: String, studentId: String): Result<Unit> = call { api.unenrollStudent(it, courseId, studentId).unit() }
 
     // ── Öğrenci profili ─────────────────────────────────────────────────────

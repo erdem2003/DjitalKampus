@@ -5,10 +5,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bitirmeprojesi.universitynet.data.network.dto.BulkResultDto
 import com.bitirmeprojesi.universitynet.data.network.dto.CourseDto
 import com.bitirmeprojesi.universitynet.data.network.dto.CourseTeacherDto
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentDto
+import com.bitirmeprojesi.universitynet.data.network.dto.DirectoryProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.EnrollmentDto
+import com.bitirmeprojesi.universitynet.data.network.dto.FacultyDto
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
 import com.bitirmeprojesi.universitynet.data.repository.AcademicRepository
 import com.bitirmeprojesi.universitynet.data.repository.AdminUserRepository
@@ -49,9 +52,28 @@ class DerslerViewModel @Inject constructor(
     var allStudents by mutableStateOf<List<UserDto>>(emptyList())
         private set
 
+    // Toplu ekleme süzgeci için: kim hangi fakülte/bölüm/sınıfta.
+    // Bilgi academic'te (student_profiles/teacher_profiles), ad-soyad identity'de → user_id ile
+    // MOBİLDE birleştirilir (Keşfet ekranındaki desen; servisler arası JOIN yok).
+    var faculties by mutableStateOf<List<FacultyDto>>(emptyList())
+        private set
+    var profileByUserId by mutableStateOf<Map<String, DirectoryProfileDto>>(emptyMap())
+        private set
+    var isBulkWorking by mutableStateOf(false)
+        private set
+    var bulkResultMessage by mutableStateOf<String?>(null)
+        private set
+
     init {
         loadCourses()
         loadDepartments()
+        loadFaculties()
+    }
+
+    fun loadFaculties() {
+        viewModelScope.launch {
+            academic.listFaculties().onSuccess { faculties = it }
+        }
     }
 
     fun loadCourses() {
@@ -108,8 +130,42 @@ class DerslerViewModel @Inject constructor(
         viewModelScope.launch {
             usersRepo.listUsers("teacher").onSuccess { allTeachers = it }
             usersRepo.listUsers("student").onSuccess { allStudents = it }
+            // Süzgeç verisi kritik değil: gelmezse liste yine çalışır, sadece fakülte/bölüm/sınıf
+            // filtreleri boş görünür (kullanıcı isimden arayabilir).
+            academic.directory().onSuccess { liste -> profileByUserId = liste.associateBy { it.userId } }
+            loadDepartments()
+            loadFaculties()
         }
     }
+
+    // ── Toplu ekleme (süzgeçle seçilenleri tek istekte) ─────────────────────
+    fun bulkAssignTeachers(ids: List<String>, onDone: () -> Unit) =
+        bulk(onDone) { cid -> academic.assignTeachersBulk(cid, ids) }
+
+    fun bulkEnrollStudents(ids: List<String>, onDone: () -> Unit) =
+        bulk(onDone) { cid -> academic.enrollStudentsBulk(cid, ids) }
+
+    /** Ortak toplu akış: çağır → sonucu ("3 eklendi, 1 zaten kayıtlı") mesajla → listeyi tazele. */
+    private fun bulk(onDone: () -> Unit, block: suspend (String) -> Result<BulkResultDto>) {
+        val cid = selectedCourse?.id ?: return
+        isBulkWorking = true; errorMessage = null; bulkResultMessage = null
+        viewModelScope.launch {
+            block(cid)
+                .onSuccess { sonuc ->
+                    bulkResultMessage = when {
+                        sonuc.added.isEmpty() -> "Hepsi zaten ekliydi."
+                        sonuc.skipped > 0 -> "${sonuc.added.size} eklendi, ${sonuc.skipped} zaten ekliydi."
+                        else -> "${sonuc.added.size} kişi eklendi."
+                    }
+                    loadMembers(cid)
+                    onDone()
+                }
+                .onFailure { errorMessage = apiErrorMessage(it) }
+            isBulkWorking = false
+        }
+    }
+
+    fun consumeBulkResult() { bulkResultMessage = null }
 
     fun assignTeacher(teacherId: String) = mutate {
         val cid = selectedCourse?.id ?: return@mutate ok()
