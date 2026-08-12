@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -28,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +54,9 @@ fun MyCoursesScreen(title: String, viewModel: MyCoursesViewModel = hiltViewModel
     var selected by remember { mutableStateOf<MyCourseDto?>(null) }
     var showWeekly by remember { mutableStateOf(false) }
 
+    // Sekmeye her girişte taze: derslere yeni kaydolduysan ya da hoca ders saati girdiyse görünsün.
+    LaunchedEffect(Unit) { viewModel.load() }
+
     // Ders seçiliyse detay (materyal/ödev); geri ile listeye dön.
     selected?.let { course ->
         BackHandler { selected = null }
@@ -76,9 +79,6 @@ fun MyCoursesScreen(title: String, viewModel: MyCoursesViewModel = hiltViewModel
             Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
             IconButton(onClick = { showWeekly = true }) {
                 Icon(Icons.Filled.CalendarMonth, contentDescription = "Haftalık program", tint = Brand)
-            }
-            IconButton(onClick = viewModel::load) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Yenile", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 

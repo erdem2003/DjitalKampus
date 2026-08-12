@@ -25,6 +25,8 @@ import com.bitirmeprojesi.universitynet.data.network.dto.ScheduleSlotUpdate
 import com.bitirmeprojesi.universitynet.data.network.dto.StatsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileUpsert
+import com.bitirmeprojesi.universitynet.data.network.dto.TeacherProfileDto
+import com.bitirmeprojesi.universitynet.data.network.dto.TeacherProfileUpsert
 import com.bitirmeprojesi.universitynet.domain.model.AdminStats
 import retrofit2.HttpException
 import retrofit2.Response
@@ -98,6 +100,14 @@ class AcademicRepository @Inject constructor(
     suspend fun upsertStudentProfile(studentId: String, studentNumber: String, departmentId: String?, entryYear: Int?, classYear: Int?): Result<StudentProfileDto> =
         call { api.upsertStudentProfile(it, studentId, StudentProfileUpsert(studentNumber, departmentId, entryYear, classYear)) }
     suspend fun getStudentProfile(studentId: String): Result<StudentProfileDto> = call { api.getStudentProfile(it, studentId) }
+
+    // ── Öğretmen profili (ünvan / özgeçmiş / ofis saati / oda) ──────────────
+    // Boş string GÖNDERİLİRSE backend o alanı temizler; null → dokunma.
+    suspend fun upsertMyTeacherProfile(departmentId: String? = null, title: String? = null, bio: String? = null,
+                                       officeHours: String? = null, officeRoom: String? = null): Result<TeacherProfileDto> =
+        call { api.upsertMyTeacherProfile(it, TeacherProfileUpsert(departmentId, title, bio, officeHours, officeRoom)) }
+
+    suspend fun getTeacherProfile(userId: String): Result<TeacherProfileDto> = call { api.getTeacherProfile(it, userId) }
 
     /** Ortak sarmalayıcı: taze token al → çağrıyı çalıştır → Result. Refresh geçersizse failure. */
     private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {

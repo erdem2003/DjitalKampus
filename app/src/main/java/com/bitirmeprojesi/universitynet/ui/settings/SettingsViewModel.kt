@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bitirmeprojesi.universitynet.data.repository.AcademicRepository
 import com.bitirmeprojesi.universitynet.data.repository.MediaScope
 import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
 import com.bitirmeprojesi.universitynet.data.repository.MediaRepository
@@ -23,11 +24,15 @@ import javax.inject.Inject
 /**
  * Ayarlar (öğrenci + öğretmen paylaşır): kimlik (ad/rol/avatar) + profil fotoğrafı değiştir + çıkış.
  * Avatar: foto seç → media-service'e yükle → identity'ye avatarMediaId bildir → yereli tazele.
+ *
+ * Öğretmende ayrıca "Hakkımda ve ofis bilgisi" bölümü var (F7): ünvan, kısa özgeçmiş, ofis saati,
+ * oda. Bunları öğretmen KENDİSİ girer (academic /teachers/me/profile) ve herkes profil kartında görür.
  */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val media: MediaRepository,
+    private val academic: AcademicRepository,   // öğretmen profili (ofis saati / özgeçmiş)
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
@@ -42,6 +47,22 @@ class SettingsViewModel @Inject constructor(
     var errorMessage by mutableStateOf<String?>(null)
         private set
 
+    // ── Öğretmen profili (yalnız role == "teacher" iken gösterilir) ─────────
+    var title by mutableStateOf("")
+        private set
+    var bio by mutableStateOf("")
+        private set
+    var officeHours by mutableStateOf("")
+        private set
+    var officeRoom by mutableStateOf("")
+        private set
+    var teacherDepartment by mutableStateOf<String?>(null)   // salt gösterim — bölümü admin atar
+        private set
+    var savingProfile by mutableStateOf(false)
+        private set
+    var profileSaved by mutableStateOf(false)                // "Kaydedildi" geri bildirimi
+        private set
+
     init { refresh() }
 
     /** /me çek → ad/rol/avatar tazele (avatar yerelde tutulmuyor, ağdan gelir). */
@@ -51,7 +72,43 @@ class SettingsViewModel @Inject constructor(
                 name = u.fullName
                 role = u.role
                 avatarMediaId = u.avatarMediaId
+                if (u.role == "teacher") loadTeacherProfile(u.id)
             }
+        }
+    }
+
+    // Alan düzenlenince "Kaydedildi" rozeti düşsün (yoksa eski bilgi taze görünür).
+    fun onTitleChange(v: String) { title = v; profileSaved = false }
+    fun onBioChange(v: String) { bio = v; profileSaved = false }
+    fun onOfficeHoursChange(v: String) { officeHours = v; profileSaved = false }
+    fun onOfficeRoomChange(v: String) { officeRoom = v; profileSaved = false }
+
+    private fun loadTeacherProfile(userId: String) {
+        viewModelScope.launch {
+            // Profil henüz yoksa 404 gelir — hata DEĞİL, alanlar boş kalır (ilk kez dolduracak).
+            academic.getTeacherProfile(userId).onSuccess { p ->
+                title = p.title.orEmpty()
+                bio = p.bio.orEmpty()
+                officeHours = p.officeHours.orEmpty()
+                officeRoom = p.officeRoom.orEmpty()
+                teacherDepartment = p.departmentName
+            }
+        }
+    }
+
+    /** Ünvan/özgeçmiş/ofis bilgisini kaydet. Boş bırakılan alan backend'de TEMİZLENİR:
+     *  boş string gönderiyoruz, çünkü null "bu alana dokunma" anlamına geliyor. */
+    fun saveTeacherProfile() {
+        if (savingProfile) return
+        savingProfile = true; errorMessage = null; profileSaved = false
+        viewModelScope.launch {
+            academic.upsertMyTeacherProfile(
+                title = title.trim(), bio = bio.trim(),
+                officeHours = officeHours.trim(), officeRoom = officeRoom.trim(),
+            )
+                .onSuccess { profileSaved = true }
+                .onFailure { errorMessage = it.toMessage() }
+            savingProfile = false
         }
     }
 
@@ -88,5 +145,5 @@ class SettingsViewModel @Inject constructor(
 private fun Throwable.toMessage(): String = when (this) {
     is HttpException -> if (code() == 401) "Oturum süresi doldu. Tekrar giriş yap." else "Sunucu hatası (${code()})."
     is IOException -> "Sunucuya ulaşılamadı. Bağlantını kontrol et."
-    else -> "Fotoğraf güncellenemedi."
+    else -> "Kaydedilemedi."
 }

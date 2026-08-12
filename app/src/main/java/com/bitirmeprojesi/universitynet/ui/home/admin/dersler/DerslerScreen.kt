@@ -70,6 +70,10 @@ import com.bitirmeprojesi.universitynet.ui.home.admin.common.SectionLoading
  */
 @Composable
 fun DerslerScreen(viewModel: DerslerViewModel = hiltViewModel()) {
+    // Sekmeye her girişte taze: Fakülteler sekmesinde eklenen bölüm burada anında görünsün
+    // (eskiden bunun için aksiyon başına elle reload gerekiyordu).
+    LaunchedEffect(Unit) { viewModel.loadCourses(); viewModel.loadDepartments() }
+
     val course = viewModel.selectedCourse
 
     if (course == null) {

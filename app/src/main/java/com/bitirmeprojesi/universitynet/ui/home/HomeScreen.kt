@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.HowToVote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material3.Badge
@@ -84,7 +83,13 @@ fun HomeScreen(
     var creating by remember { mutableStateOf(false) }
     var showNotifs by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { notificationsVm.refreshUnread() }   // açılışta zil rozeti sayacı
+    // Sekmeye HER girişte taze veri: kabuk `when(selected)` kullandığı için sekme değişince bu
+    // composable yeniden kurulur → LaunchedEffect(Unit) tekrar çalışır. ViewModel korunduğu için
+    // eski liste ekranda kalır (boş ekran titremesi olmaz), veri arkadan tazelenir.
+    LaunchedEffect(Unit) {
+        viewModel.load()
+        notificationsVm.refreshUnread()                        // zil rozeti sayacı
+    }
 
     if (creating) {
         CreateFeedContent(viewModel = viewModel, onClose = { creating = false })
@@ -100,7 +105,6 @@ fun HomeScreen(
             HomeHeader(
                 viewModel.userName, viewModel.role,
                 unread = notificationsVm.unread,
-                onRefresh = viewModel::load,
                 onBell = { showNotifs = true; notificationsVm.load() },
             )
 
@@ -141,8 +145,9 @@ fun HomeScreen(
 }
 
 // ── Gradient başlık ───────────────────────────────────────────────────────────
+// Yenile düğmesi YOK: sekmeye her girişte veri kendiliğinden tazeleniyor.
 @Composable
-private fun HomeHeader(name: String, role: String, unread: Int, onRefresh: () -> Unit, onBell: () -> Unit) {
+private fun HomeHeader(name: String, role: String, unread: Int, onBell: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -163,9 +168,6 @@ private fun HomeHeader(name: String, role: String, unread: Int, onRefresh: () ->
                 }) {
                     Icon(Icons.Filled.Notifications, contentDescription = "Bildirimler", tint = Color.White)
                 }
-            }
-            IconButton(onClick = onRefresh) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Yenile", tint = Color.White)
             }
         }
     }

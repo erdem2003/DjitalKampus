@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MeetingRoom
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -26,6 +25,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +42,8 @@ import com.bitirmeprojesi.universitynet.data.network.dto.MyScheduleDto
  */
 @Composable
 fun WeeklyScheduleScreen(onBack: () -> Unit, viewModel: WeeklyScheduleViewModel = hiltViewModel()) {
+    LaunchedEffect(Unit) { viewModel.load() }        // her açılışta taze program
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
@@ -54,9 +56,6 @@ fun WeeklyScheduleScreen(onBack: () -> Unit, viewModel: WeeklyScheduleViewModel 
                 "Haftalık Program", fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = viewModel::load) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Yenile", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
         }
 
         Box(Modifier.fillMaxSize()) {

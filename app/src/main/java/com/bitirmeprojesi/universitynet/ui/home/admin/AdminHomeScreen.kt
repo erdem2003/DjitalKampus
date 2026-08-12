@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.AssignmentInd
@@ -35,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -67,6 +67,9 @@ fun AdminHomeScreen(
     onLoggedOut: () -> Unit,
     viewModel: AdminHomeViewModel = hiltViewModel(),
 ) {
+    // Sekmeye her girişte taze sayımlar (başka sekmede ders/kullanıcı eklendiyse anında yansısın).
+    LaunchedEffect(Unit) { viewModel.loadStats() }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -76,7 +79,6 @@ fun AdminHomeScreen(
     ) {
         Header(
             userName = viewModel.userName,
-            onRefresh = viewModel::loadStats,
             onLogout = { viewModel.logout(onLoggedOut) },
         )
 
@@ -93,7 +95,7 @@ fun AdminHomeScreen(
 
 // ── Başlık ───────────────────────────────────────────────────────────────────
 @Composable
-private fun Header(userName: String, onRefresh: () -> Unit, onLogout: () -> Unit) {
+private fun Header(userName: String, onLogout: () -> Unit) {   // Yenile yok: sekmeye girişte otomatik
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -107,9 +109,6 @@ private fun Header(userName: String, onRefresh: () -> Unit, onLogout: () -> Unit
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-        IconButton(onClick = onRefresh) {
-            Icon(Icons.Filled.Refresh, contentDescription = "Yenile", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         IconButton(onClick = onLogout) {
             Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Çıkış yap", tint = MaterialTheme.colorScheme.onSurfaceVariant)

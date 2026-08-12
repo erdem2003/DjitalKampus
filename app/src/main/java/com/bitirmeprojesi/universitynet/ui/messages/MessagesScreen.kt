@@ -48,7 +48,6 @@ import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -109,6 +108,9 @@ fun MessagesScreen(
     showLogout: Boolean = true,          // kabuk (bottom bar) içinde çıkış Ayarlar'da → false
     viewModel: MessagesViewModel = hiltViewModel(),
 ) {
+    // Sekmeye her girişte oda listesi tazelenir (son mesaj + okunmamış sayısı güncel gelsin).
+    LaunchedEffect(Unit) { viewModel.loadRooms() }
+
     val room = viewModel.selectedRoom
     when {
         // Grup kurma ekranı listenin YERİNE geçer (kabuk sekmesi değişmez, geri tuşu iptal eder).
@@ -143,9 +145,6 @@ private fun RoomList(viewModel: MessagesViewModel, onLoggedOut: () -> Unit, show
             }
             IconButton(onClick = viewModel::startGroupCreate) {
                 Icon(Icons.Filled.GroupAdd, contentDescription = "Yeni grup", tint = Brand)
-            }
-            IconButton(onClick = viewModel::loadRooms) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Yenile", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (showLogout) {
                 IconButton(onClick = { viewModel.logout(onLoggedOut) }) {
@@ -304,13 +303,22 @@ private fun saatKisa(iso: String?): String {
 @Composable
 private fun ProfilKarti(viewModel: MessagesViewModel) {
     val profil = viewModel.selectedProfile ?: return
+    val ogretmen = viewModel.selectedTeacher          // öğretmen değilse null → o satırlar çizilmez
+    val ogrenci = viewModel.selectedStudent
     ProfileSheet(
         fullName = profil.fullName,
         role = profil.role,
         avatarMediaId = profil.avatarMediaId,
-        department = viewModel.profileDepartment(profil.id),
+        // Bölüm adı önce rol-özgü profilden (taze), yoksa rehber projeksiyonundan.
+        department = ogretmen?.departmentName ?: ogrenci?.departmentName ?: viewModel.profileDepartment(profil.id),
         online = viewModel.isUserOnline(profil.id),
         loading = viewModel.profileLoading,
+        title = ogretmen?.title,
+        bio = ogretmen?.bio,
+        officeHours = ogretmen?.officeHours,
+        officeRoom = ogretmen?.officeRoom,
+        faculty = ogrenci?.facultyName,
+        classYear = ogrenci?.classYear,
         // Zaten o kişiyle DM'deysen düğme gereksiz; ders/grup odasından açıldıysa DM başlat.
         onMessage = if (viewModel.selectedRoom?.peerId == profil.id) null else {
             {
@@ -385,17 +393,18 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
             Column(
                 Modifier
                     .weight(1f)
-                    // Başlığa dokun → DM'de karşı tarafın kartı, GRUPTA üye listesi (ders odasında yok:
-                    // üyeliği academic olayları yönetir, buradan değiştirilemez).
+                    // Başlığa dokun → DM'de karşı tarafın kartı, grup ve DERS odasında katılımcı listesi.
+                    // Ders odasında liste SALT OKUNUR (üyeliği academic olayları yönetir).
                     .clickable(
-                        enabled = (room.type == "dm" && room.peerId != null) || room.type == "group"
+                        enabled = (room.type == "dm" && room.peerId != null) ||
+                            room.type == "group" || room.type == "course"
                     ) {
-                        if (room.type == "group") {
-                            viewModel.openMembers()
-                        } else {
+                        if (room.type == "dm") {
                             room.peerId?.let {
                                 viewModel.openProfile(it, viewModel.displayName(room), null, room.peerAvatarMediaId)
                             }
+                        } else {
+                            viewModel.openMembers()
                         }
                     },
             ) {
@@ -408,6 +417,7 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                         yaziyor -> "yazıyor…"
                         online -> "çevrimiçi"
                         room.type == "group" -> "Grup · üyeleri gör"
+                        room.type == "course" -> "Ders odası · katılımcıları gör"
                         else -> roomTypeTr(room.type)
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -415,9 +425,7 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                     fontWeight = if (yaziyor || online) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
-            IconButton(onClick = { viewModel.loadMessages(room.id) }) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Yenile", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            // Yenile düğmesi yok: oda açılınca mesajlar zaten çekiliyor, yenileri WS ile canlı geliyor.
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {

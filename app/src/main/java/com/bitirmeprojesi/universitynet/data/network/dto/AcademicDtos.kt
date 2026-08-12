@@ -85,6 +85,29 @@ data class EnrollmentCreate(                    // POST /courses/{id}/students
     @SerializedName("student_id") val studentId: String,
 )
 
+// ── Öğretmen profili (ünvan / özgeçmiş / ofis saati / oda) ───────────────────
+// PUT /teachers/me/profile — öğretmen KENDİ girer. Kısmi: null alan JSON'a yazılmaz
+// (backend eskisini korur); alanı SİLMEK için boş string gönderilir.
+data class TeacherProfileUpsert(
+    @SerializedName("department_id") val departmentId: String? = null,
+    val title: String? = null,
+    val bio: String? = null,
+    @SerializedName("office_hours") val officeHours: String? = null,
+    @SerializedName("office_room") val officeRoom: String? = null,
+)
+
+data class TeacherProfileDto(
+    @SerializedName("user_id") val userId: String,
+    @SerializedName("department_id") val departmentId: String? = null,
+    val title: String? = null,
+    val bio: String? = null,
+    @SerializedName("office_hours") val officeHours: String? = null,
+    @SerializedName("office_room") val officeRoom: String? = null,
+    // Yalnız okuma ucunda dolar (profil kartı tek çağrıda dolsun).
+    @SerializedName("department_name") val departmentName: String? = null,
+    @SerializedName("faculty_name") val facultyName: String? = null,
+)
+
 // ── Öğrenci profili (öğrenci no / bölüm / kayıt yılı) ─────────────────────────
 data class StudentProfileUpsert(                // PUT /students/{id}/profile
     @SerializedName("student_number") val studentNumber: String,
@@ -98,6 +121,9 @@ data class StudentProfileDto(
     @SerializedName("department_id") val departmentId: String? = null,
     @SerializedName("entry_year") val entryYear: Int? = null,
     @SerializedName("class_year") val classYear: Int? = null,
+    // Yalnız okuma ucunda dolar (profil kartı: "hangi fakülte, kaçıncı sınıf").
+    @SerializedName("department_name") val departmentName: String? = null,
+    @SerializedName("faculty_name") val facultyName: String? = null,
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("updated_at") val updatedAt: String,
 )

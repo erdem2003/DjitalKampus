@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,9 @@ import com.bitirmeprojesi.universitynet.ui.home.admin.common.SingleFieldDialog
  */
 @Composable
 fun YapiScreen(viewModel: YapiViewModel = hiltViewModel()) {
+    // Sekmeye her girişte taze liste.
+    LaunchedEffect(Unit) { viewModel.loadFaculties() }
+
     val faculty = viewModel.selectedFaculty
     val inDepartments = faculty != null
 

@@ -16,12 +16,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -29,8 +33,10 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +67,9 @@ fun AyarlarScreen(onLoggedOut: () -> Unit, viewModel: SettingsViewModel = hiltVi
     var viewerOpen by remember { mutableStateOf(false) }   // avatarı orta pencerede aç
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
 
+    // Sekmeye her girişte taze: admin bölümünü değiştirdiyse / avatar başka cihazdan güncellendiyse.
+    LaunchedEffect(Unit) { viewModel.refresh() }
+
     val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) viewModel.changeAvatar(uri)
     }
@@ -68,7 +77,8 @@ fun AyarlarScreen(onLoggedOut: () -> Unit, viewModel: SettingsViewModel = hiltVi
         if (ok) cameraUri?.let { viewModel.changeAvatar(it) }
     }
 
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
+    // Öğretmende form uzuyor (özgeçmiş + ofis bilgisi) → ekran kaydırılabilir olmalı.
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Text("Ayarlar", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
         Spacer(Modifier.height(20.dp))
 
@@ -138,6 +148,12 @@ fun AyarlarScreen(onLoggedOut: () -> Unit, viewModel: SettingsViewModel = hiltVi
             Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
 
+        // ── Öğretmen: hakkımda + ofis bilgisi (öğrenciler profil kartında görür) ──
+        if (viewModel.role == "teacher") {
+            Spacer(Modifier.height(24.dp))
+            OgretmenProfilBolumu(viewModel)
+        }
+
         Spacer(Modifier.height(28.dp))
         Button(
             onClick = { viewModel.logout(onLoggedOut) },
@@ -165,6 +181,70 @@ fun AyarlarScreen(onLoggedOut: () -> Unit, viewModel: SettingsViewModel = hiltVi
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Öğretmenin kendi hakkındaki bilgisi: ünvan, kısa özgeçmiş, ofis saati, oda.
+ * Bunlar profil kartında HERKESE görünür — öğrenci "hocaya ne zaman/nerede uğrayabilirim"
+ * sorusunu uygulamadan yanıtlasın diye. Bölümü admin atadığı için burada salt gösterim.
+ * Boş bırakılan alan kaydedince TEMİZLENİR (backend'de boş string = sil).
+ */
+@Composable
+private fun OgretmenProfilBolumu(viewModel: SettingsViewModel) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface).padding(16.dp),
+    ) {
+        Text("Hakkımda ve ofis bilgisi", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+             color = MaterialTheme.colorScheme.onSurface)
+        Text("Bu bilgiler profilinde herkese görünür.", style = MaterialTheme.typography.bodySmall,
+             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        viewModel.teacherDepartment?.let {
+            Spacer(Modifier.height(2.dp))
+            Text("Bölüm: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = viewModel.title, onValueChange = viewModel::onTitleChange,
+            label = { Text("Ünvan") }, placeholder = { Text("Dr. Öğr. Üyesi") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = viewModel.bio, onValueChange = viewModel::onBioChange,
+            label = { Text("Hakkımda") }, placeholder = { Text("İlgi alanların, dersler, kısa özgeçmiş…") },
+            minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = viewModel.officeHours, onValueChange = viewModel::onOfficeHoursChange,
+            label = { Text("Ofis saatleri") }, placeholder = { Text("Salı 14:00-16:00, Perşembe 10:00-12:00") },
+            leadingIcon = { Icon(Icons.Filled.Schedule, contentDescription = null, tint = Brand) },
+            minLines = 1, maxLines = 3, modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = viewModel.officeRoom, onValueChange = viewModel::onOfficeRoomChange,
+            label = { Text("Ofis / oda") }, placeholder = { Text("A-312") },
+            leadingIcon = { Icon(Icons.Filled.MeetingRoom, contentDescription = null, tint = Brand) },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
+
+        Spacer(Modifier.height(14.dp))
+        Button(
+            onClick = viewModel::saveTeacherProfile,
+            enabled = !viewModel.savingProfile,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().height(46.dp),
+        ) {
+            if (viewModel.savingProfile) {
+                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+            } else {
+                Text(if (viewModel.profileSaved) "Kaydedildi ✓" else "Kaydet", fontWeight = FontWeight.SemiBold)
             }
         }
     }

@@ -22,6 +22,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.bitirmeprojesi.universitynet.data.network.dto.DirectoryProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.PublicProfileDto
+import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileDto
+import com.bitirmeprojesi.universitynet.data.network.dto.TeacherProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomMemberDto
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
@@ -334,20 +336,32 @@ class MessagesViewModel @Inject constructor(
     var selectedProfile by mutableStateOf<PublicProfileDto?>(null); private set
     var profileLoading by mutableStateOf(false); private set
 
+    // Rol-özgü ayrıntı: öğretmende ünvan/hakkında/ofis, öğrencide fakülte/bölüm/sınıf.
+    // İkisi de academic'ten gelir; kartta hangisi doluysa o gösterilir.
+    var selectedTeacher by mutableStateOf<TeacherProfileDto?>(null); private set
+    var selectedStudent by mutableStateOf<StudentProfileDto?>(null); private set
+
     /** Kişi kartını aç. Ad/rol elde varsa (rehber/oda) hemen gösterilir, ayrıntı arkadan gelir. */
     fun openProfile(userId: String, bilinenAd: String? = null, bilinenRol: String? = null,
                     bilinenAvatar: String? = null) {
         selectedProfile = PublicProfileDto(userId, bilinenAd ?: "", bilinenRol ?: "", bilinenAvatar)
+        selectedTeacher = null; selectedStudent = null     // önceki kişinin bilgisi kalmasın
         profileLoading = true
         viewModelScope.launch {
             directory.profile(userId)
                 .onSuccess { selectedProfile = it }
                 .onFailure { /* elde bilinen bilgi kalsın; kart yine açılır */ }
+            // Rol identity'den kesinleşince rol-özgü ayrıntıyı academic'ten çek. Profili hiç
+            // oluşmamışsa 404 gelir — hata DEĞİL, kart o bölüm olmadan görünür.
+            when (selectedProfile?.role) {
+                "teacher" -> academic.getTeacherProfile(userId).onSuccess { selectedTeacher = it }
+                "student" -> academic.getStudentProfile(userId).onSuccess { selectedStudent = it }
+            }
             profileLoading = false
         }
     }
 
-    fun closeProfile() { selectedProfile = null }
+    fun closeProfile() { selectedProfile = null; selectedTeacher = null; selectedStudent = null }
 
     /** Kart için bölüm adı (academic rehberinden) ve çevrimiçi durumu. */
     fun profileDepartment(userId: String): String? = profileByUserId[userId]?.departmentName
@@ -463,6 +477,11 @@ class MessagesViewModel @Inject constructor(
     }
 
     fun closeMembers() { membersOpen = false }
+
+    /** Açık oda kullanıcı grubu mu? Ders odasında üyelik academic olaylarından gelir →
+     *  ekle/çıkar/ayrıl düğmeleri gösterilmez (uçlar zaten 403 döner). */
+    val isGroupRoom: Boolean
+        get() = selectedRoom?.type == "group"
 
     /** Bu odada yönetici miyim (üye ekle/çıkar düğmeleri buna göre görünür). */
     val amGroupAdmin: Boolean

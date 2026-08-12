@@ -24,6 +24,8 @@ import com.bitirmeprojesi.universitynet.data.network.dto.ScheduleSlotUpdate
 import com.bitirmeprojesi.universitynet.data.network.dto.StatsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileUpsert
+import com.bitirmeprojesi.universitynet.data.network.dto.TeacherProfileDto
+import com.bitirmeprojesi.universitynet.data.network.dto.TeacherProfileUpsert
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -223,6 +225,21 @@ interface AcademicApi {
     ): Response<Unit>
 
     // ── Öğrenci profili (öğrenci no / bölüm / yıl) ─────────────────────────
+    // ── Öğretmen profili ──────────────────────────────────────────────────────
+    // Öğretmen kendi ünvan/özgeçmiş/ofis bilgisini girer (backend require_teacher).
+    @PUT("academic/teachers/me/profile")
+    suspend fun upsertMyTeacherProfile(
+        @Header("Authorization") bearer: String,
+        @Body body: TeacherProfileUpsert,
+    ): TeacherProfileDto
+
+    // Okuma girişli herkese açık — öğrenci hocanın ofis saatini görebilsin.
+    @GET("academic/teachers/{id}/profile")
+    suspend fun getTeacherProfile(
+        @Header("Authorization") bearer: String,
+        @Path("id") userId: String,
+    ): TeacherProfileDto
+
     @PUT("academic/students/{id}/profile")
     suspend fun upsertStudentProfile(
         @Header("Authorization") bearer: String,

@@ -14,7 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.MeetingRoom
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,7 +53,9 @@ import com.bitirmeprojesi.universitynet.di.NetworkModule
  * Bu ayrım bilinçli: kimlik identity'nin, akademik yapı academic'in verisi; servisler
  * birbirinin tablosuna bakmadığı için birleştirme istemcide yapılır.
  *
- * Kart bilerek "genişleyebilir" kuruldu: öğretmen ofis saati (F7) buraya iki satır olarak eklenecek.
+ * Öğretmende ayrıca ünvan + "Hakkında" + ofis saati/odası gösterilir (F7). Bu alanları öğretmen
+ * Ayarlar'dan kendisi girer; amaç öğrencinin "hocaya ne zaman, nerede uğrayabilirim" sorusunu
+ * kimseye sormadan yanıtlaması. Alan boşsa satır hiç çizilmez.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +66,12 @@ fun ProfileSheet(
     department: String?,
     online: Boolean,
     loading: Boolean = false,
+    title: String? = null,          // öğretmen ünvanı ("Dr. Öğr. Üyesi")
+    bio: String? = null,            // hakkında / kısa özgeçmiş
+    officeHours: String? = null,
+    officeRoom: String? = null,
+    faculty: String? = null,        // öğrencide fakülte
+    classYear: Int? = null,         // öğrencide sınıf
     onMessage: (() -> Unit)? = null,   // null → "Mesaj gönder" düğmesi gizlenir (zaten o sohbetteysen)
     onDismiss: () -> Unit,
 ) {
@@ -91,7 +104,8 @@ fun ProfileSheet(
             Text(fullName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.size(4.dp))
             Text(
-                roleLabel(role) + (department?.let { " · $it" } ?: ""),
+                // Ünvan varsa rolün yerine o yazılır: "Dr. Öğr. Üyesi · Bilgisayar" daha bilgilendirici.
+                (title?.takeIf { it.isNotBlank() } ?: roleLabel(role)) + (department?.let { " · $it" } ?: ""),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -103,6 +117,36 @@ fun ProfileSheet(
             if (loading) {
                 Spacer(Modifier.size(16.dp))
                 CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+            }
+
+            // ── Öğretmen bilgileri — hangisi doluysa o çizilir ──
+            if (!bio.isNullOrBlank()) {
+                Spacer(Modifier.size(18.dp))
+                Column(Modifier.fillMaxWidth()) {
+                    Text("Hakkında", style = MaterialTheme.typography.labelMedium,
+                         color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.size(4.dp))
+                    Text(bio, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+            // Bilgi kutusu: öğretmende ofis, öğrencide fakülte/sınıf. Dolu satır yoksa hiç çizilmez.
+            val satirlar: List<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, String>> =
+                listOfNotNull(
+                    officeHours?.takeIf { it.isNotBlank() }?.let { Triple(Icons.Outlined.Schedule, "Ofis saatleri", it) },
+                    officeRoom?.takeIf { it.isNotBlank() }?.let { Triple(Icons.Outlined.MeetingRoom, "Ofis", it) },
+                    faculty?.takeIf { it.isNotBlank() }?.let { Triple(Icons.Outlined.AccountBalance, "Fakülte", it) },
+                    classYear?.let { Triple(Icons.Outlined.School, "Sınıf", "$it. sınıf") },
+                )
+            if (satirlar.isNotEmpty()) {
+                Spacer(Modifier.size(14.dp))
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    satirlar.forEach { (ikon, etiket, deger) -> BilgiSatiri(ikon, etiket, deger) }
+                }
             }
             if (onMessage != null) {
                 Spacer(Modifier.size(20.dp))
@@ -128,6 +172,20 @@ fun ProfileSheet(
                     Icon(Icons.Filled.Close, contentDescription = "Kapat", tint = Color.White)
                 }
             }
+        }
+    }
+}
+
+/** İkon + etiket + değer (ofis saati / oda satırları). */
+@Composable
+private fun BilgiSatiri(icon: androidx.compose.ui.graphics.vector.ImageVector, etiket: String, deger: String) {
+    Row(verticalAlignment = Alignment.Top) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.size(10.dp))
+        Column {
+            Text(etiket, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(deger, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
+                 fontWeight = FontWeight.Medium)
         }
     }
 }

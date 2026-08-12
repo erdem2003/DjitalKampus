@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +63,9 @@ fun PeopleScreen(
     viewModel: MessagesViewModel,
     onOpenChat: () -> Unit,
 ) {
+    // Sekmeye her girişte rehber tazelenir (yeni kayıtlı kişiler / değişen bölümler görünsün).
+    LaunchedEffect(Unit) { viewModel.loadDirectory() }
+
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 20.dp, bottom = 2.dp),
@@ -71,9 +74,6 @@ fun PeopleScreen(
             Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
                 Text("Bölüm ve role göre kişi bul, sohbet başlat", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            IconButton(onClick = viewModel::loadDirectory) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Yenile", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -141,13 +141,21 @@ fun PeopleScreen(
     // Sohbetler sekmesine geçirir (onOpenChat kabuktan gelir).
     val profil = viewModel.selectedProfile
     if (profil != null) {
+        val ogretmen = viewModel.selectedTeacher      // öğretmen değilse null → o satırlar çizilmez
+        val ogrenci = viewModel.selectedStudent
         ProfileSheet(
             fullName = profil.fullName,
             role = profil.role,
             avatarMediaId = profil.avatarMediaId,
-            department = viewModel.profileDepartment(profil.id),
+            department = ogretmen?.departmentName ?: ogrenci?.departmentName ?: viewModel.profileDepartment(profil.id),
             online = viewModel.isUserOnline(profil.id),
             loading = viewModel.profileLoading,
+            title = ogretmen?.title,
+            bio = ogretmen?.bio,
+            officeHours = ogretmen?.officeHours,
+            officeRoom = ogretmen?.officeRoom,
+            faculty = ogrenci?.facultyName,
+            classYear = ogrenci?.classYear,
             onMessage = {
                 viewModel.closeProfile()
                 viewModel.openDmWithId(profil.id) { onOpenChat() }

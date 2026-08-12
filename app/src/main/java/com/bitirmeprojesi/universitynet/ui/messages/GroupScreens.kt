@@ -152,8 +152,10 @@ fun GroupCreateScreen(viewModel: MessagesViewModel, onCreated: () -> Unit) {
 }
 
 /**
- * Grup üyeleri sayfası — grup sohbetinin başlığına dokununca açılır.
- * Yönetici (kurucu ya da devredilen) üye ekleyip çıkarabilir; herkes gruptan ayrılabilir.
+ * Oda üyeleri sayfası — sohbet başlığına dokununca açılır. İKİ oda türünde kullanılır:
+ *   • grup → yönetici üye ekler/çıkarır, herkes gruptan ayrılabilir
+ *   • DERS odası → yalnız LİSTE: üyeliği academic olayları yönetir (tek yazar kuralı).
+ *     Ekleme/çıkarma/ayrılma uçları ders odasında zaten 403 döner; düğmeleri de göstermiyoruz.
  * Üye adları messaging'in users_read projeksiyonundan gelir (identity'ye çağrı yok).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -161,24 +163,27 @@ fun GroupCreateScreen(viewModel: MessagesViewModel, onCreated: () -> Unit) {
 fun GroupMembersSheet(viewModel: MessagesViewModel) {
     var eklemeAcik by remember { mutableStateOf(false) }
     var ayrilOnay by remember { mutableStateOf(false) }
+    val grupMu = viewModel.isGroupRoom
 
     ModalBottomSheet(onDismissRequest = viewModel::closeMembers) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(max = 520.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Üyeler", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(if (grupMu) "Üyeler" else "Katılımcılar", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text("${viewModel.members.size} kişi",
                          style = MaterialTheme.typography.bodySmall,
                          color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (viewModel.amGroupAdmin) {
+                if (grupMu && viewModel.amGroupAdmin) {
                     IconButton(onClick = { eklemeAcik = true }) {
                         Icon(Icons.Filled.PersonAdd, contentDescription = "Üye ekle", tint = Brand)
                     }
                 }
-                IconButton(onClick = { ayrilOnay = true }) {
-                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Gruptan ayrıl",
-                         tint = MaterialTheme.colorScheme.error)
+                if (grupMu) {
+                    IconButton(onClick = { ayrilOnay = true }) {
+                        Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Gruptan ayrıl",
+                             tint = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
 
@@ -192,7 +197,7 @@ fun GroupMembersSheet(viewModel: MessagesViewModel) {
                         member = m,
                         benMiyim = m.userId == viewModel.myUserId,
                         online = viewModel.isUserOnline(m.userId),
-                        silinebilir = viewModel.amGroupAdmin && m.userId != viewModel.myUserId,
+                        silinebilir = grupMu && viewModel.amGroupAdmin && m.userId != viewModel.myUserId,
                         onClick = { viewModel.openProfile(m.userId, m.fullName, null, m.avatarMediaId) },
                         onRemove = { viewModel.removeMember(m.userId) },
                     )
@@ -255,8 +260,12 @@ private fun UyeSatiri(
         Column(Modifier.weight(1f)) {
             Text(if (benMiyim) "$ad (sen)" else ad, fontWeight = FontWeight.SemiBold,
                  style = MaterialTheme.typography.bodyLarge)
-            if (member.role == "admin") {
-                Text("Yönetici", style = MaterialTheme.typography.bodySmall, color = Brand)
+            // Grupta 'admin' = yönetici. Ders odasında rol academic olayından gelir (teacher/student).
+            when (member.role) {
+                "admin" -> Text("Yönetici", style = MaterialTheme.typography.bodySmall, color = Brand)
+                "teacher" -> Text("Öğretmen", style = MaterialTheme.typography.bodySmall, color = Brand)
+                "student" -> Text("Öğrenci", style = MaterialTheme.typography.bodySmall,
+                                  color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (silinebilir) {
