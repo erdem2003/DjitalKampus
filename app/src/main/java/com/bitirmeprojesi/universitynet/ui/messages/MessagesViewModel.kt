@@ -21,7 +21,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.bitirmeprojesi.universitynet.data.network.dto.DirectoryProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
+import com.bitirmeprojesi.universitynet.data.network.dto.MessageSearchDto
 import com.bitirmeprojesi.universitynet.data.network.dto.PublicProfileDto
+import com.bitirmeprojesi.universitynet.data.network.dto.ReactionDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.TeacherProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
@@ -224,6 +226,14 @@ class MessagesViewModel @Inject constructor(
 
     fun onRoomQueryChange(q: String) { roomQuery = q }
 
+    /** Sohbet listesi araması: aynı kutu HEM yerel süzmeyi HEM sunucu mesaj aramasını besler.
+     *  Yerel süzme oda/kişi adına bakar (anında), sunucu araması mesaj GEÇMİŞİNE (F12) —
+     *  mobildeki süzme yalnız yüklü son mesajı görebildiği için tek başına yetmiyordu. */
+    fun onRoomSearchChange(q: String) {
+        onRoomQueryChange(q)
+        onSearchQueryChange(q)      // oda seçili değilken tüm sohbetlerde arar
+    }
+
     /** Sohbet listesi: oda adına/DM'de kişi adına ve son mesaj metnine göre süzülür.
      *  Sıralama bozulmaz (sunucu son mesaja göre sıralı gönderiyor). */
     val filteredRooms: List<RoomDto>
@@ -240,6 +250,8 @@ class MessagesViewModel @Inject constructor(
      *  Medya metnini İSTEMCİ üretir — sunucu yalnız media_kind gönderir (dil/emoji sunucuya sızmaz). */
     fun lastMessagePreview(room: RoomDto): String {
         val govde = when {
+            // F14: silinen mesajın içeriği sunucuda boşaltıldı → metni istemci yazar.
+            room.lastMessageIsDeleted -> "Bu mesaj silindi"
             !room.lastMessageContent.isNullOrBlank() -> room.lastMessageContent
             room.lastMessageMediaKind == "image" -> "📷 Fotoğraf"
             room.lastMessageMediaKind == "video" -> "🎬 Video"
@@ -254,9 +266,13 @@ class MessagesViewModel @Inject constructor(
         return if (kim.isNullOrBlank()) govde else "$kim: $govde"
     }
 
-    /** DM odasında karşıdakinin avatarı (yoksa null → baş harf). Ders/grupta null (sohbet ikonu). */
-    fun roomAvatarMediaId(room: RoomDto): String? =
-        if (room.type == "dm") (room.peerAvatarMediaId ?: avatarById[room.peerId]) else null
+    /** Oda görseli: DM'de karşıdakinin avatarı, GRUPTA grubun kendi fotoğrafı (F13),
+     *  ders odasında null (ikon kalır — görünümünü kullanıcı yönetmiyor). */
+    fun roomAvatarMediaId(room: RoomDto): String? = when (room.type) {
+        "dm" -> room.peerAvatarMediaId ?: avatarById[room.peerId]
+        "group" -> room.avatarMediaId
+        else -> null
+    }
 
     // Canlı gelen mesaj iki yeri birden günceller:
     //   • AÇIK oda      → baloncuğa ekle + okundu işaretle (bakıyorsun, sayaç artmasın)
@@ -297,6 +313,26 @@ class MessagesViewModel @Inject constructor(
                 applyIncomingToRoomList(m)
             }
         }
+        // ── Faz 4'ün canlı olayları ──────────────────────────────────────────
+        // Üçü de messaging'in YENİ `_event` türleri; realtime-gateway değişmedi.
+        viewModelScope.launch {
+            socket.deleted.collect { (roomId, messageId) ->
+                if (roomId == selectedRoom?.id) markDeletedLocally(messageId)
+                // Sohbet listesindeki önizleme de "silindi"ye dönsün (o mesaj son mesajsa).
+                rooms = rooms.map { r ->
+                    if (r.id == roomId && r.lastMessageContent != null)
+                        r.copy(lastMessageContent = null, lastMessageMediaKind = null,
+                               lastMessageIsDeleted = true)
+                    else r
+                }
+            }
+        }
+        viewModelScope.launch {
+            socket.reactions.collect { (messageId, ozet) -> applyLiveReactions(messageId, ozet) }
+        }
+        viewModelScope.launch {
+            socket.roomUpdated.collect { room -> applyLiveRoomUpdate(room) }
+        }
     }
 
     /** Gelen mesajı sohbet listesine yansıt: önizleme + rozet + sıralama. */
@@ -328,7 +364,11 @@ class MessagesViewModel @Inject constructor(
     private fun loadPresence(list: List<RoomDto>) {
         val peers = list.mapNotNull { it.peerId }.distinct()
         if (peers.isEmpty()) return
-        viewModelScope.launch { onlineByUser = onlineByUser + messaging.presence(peers) }
+        viewModelScope.launch {
+            onlineByUser = onlineByUser + messaging.presence(peers)
+            // F22: çevrimdışı olanların "son görülme"si (çevrimiçi olanınki gösterilmeyecek).
+            loadLastSeen(peers.filter { onlineByUser[it] != true })
+        }
     }
 
     // ── Kişi kartı (F4) ──────────────────────────────────────────────────────
@@ -413,8 +453,15 @@ class MessagesViewModel @Inject constructor(
     fun openRoom(room: RoomDto) {
         selectedRoom = room
         members = emptyList()        // önceki grubun üyeleri sızmasın (amGroupAdmin yanlış hesaplanır)
+        resetChatEkstralari()
         loadMessages(room.id)
         if (room.unreadCount > 0) markRoomRead(room.id)   // açtın → okundu
+        // Üye listesi ÜÇ özelliği birden besliyor: F15 okundu tiki (üyelerin last_read_at'i) ·
+        // F20 @bahsetme listesi · silme/sabitleme yetkisi. Bu yüzden oda açılışında sessizce çekilir.
+        // DM'de de ŞART: çift tik karşı tarafın last_read_at'inden türetiliyor, üye listesi
+        // olmadan tik hiç görünmezdi (DM'de yalnız 2 satır → maliyeti yok denecek kadar az).
+        loadMembers(room.id)
+        if (room.type == "dm") loadLastSeen(listOfNotNull(room.peerId))   // F22: "son görülme"
     }
 
     fun backToRooms() {
@@ -422,6 +469,21 @@ class MessagesViewModel @Inject constructor(
         messages = emptyList()
         members = emptyList()
         errorMessage = null
+        resetChatEkstralari()
+    }
+
+    /** Sohbetten çıkarken/oda değişirken sohbete özgü geçici durumları temizle.
+     *  Yapılmazsa önceki odanın alıntısı, arama sonucu ya da seçili mesajı yeni odada görünür. */
+    private fun resetChatEkstralari() {
+        replyingTo = null
+        // Oda açılınca arama kapanır (WhatsApp da öyle): sonuçlar kalsaydı geri dönüldüğünde
+        // liste süzülü ama sonuçsuz görünürdü.
+        roomQuery = ""
+        searchOpen = false; searchQuery = ""; searchResults = emptyList(); searchIndex = 0
+        galleryOpen = false
+        mentionQuery = null; pickedMentions = emptyMap()
+        messageDraft = ""
+        scrollToMessageId = null
     }
 
     // ── Gruplar (F5) ─────────────────────────────────────────────────────────
@@ -529,6 +591,447 @@ class MessagesViewModel @Inject constructor(
         }
     }
 
+    // ══════════════════════════════════════════════════════════════════════════
+    //  Faz 4 — sohbet olgunluğu (F10–F22). Hepsi messaging-service'in yeni uçlarına dayanır.
+    // ══════════════════════════════════════════════════════════════════════════
+
+    private val myRole: String = auth.currentRole().orEmpty()
+
+    /** Uzun basılan mesaj — eylem sayfası (yanıtla/tepki/kopyala/ilet/sabitle/sil) bunun üstünde açılır. */
+    var actionMessage by mutableStateOf<MessageDto?>(null); private set
+    fun openActions(m: MessageDto) { if (!m.isDeleted) actionMessage = m }
+    fun closeActions() { actionMessage = null }
+
+    // ── F10: yanıtlama ───────────────────────────────────────────────────────
+    /** Yanıtlanmakta olan mesaj (input üstündeki alıntı şeridi). null → normal gönderim. */
+    var replyingTo by mutableStateOf<MessageDto?>(null); private set
+    /** Ekranın zıplaması istenen mesaj (alıntıya dokununca). Ekran kaydırıp tüketir. */
+    var scrollToMessageId by mutableStateOf<String?>(null); private set
+
+    fun startReply(m: MessageDto) { replyingTo = m; actionMessage = null }
+    fun cancelReply() { replyingTo = null }
+
+    /** Alıntıya dokunuldu → o mesaja zıpla. Mesaj yüklü listede yoksa (çok eski) sessizce geçilir. */
+    fun jumpToMessage(messageId: String?) {
+        if (messageId == null) return
+        if (messages.any { it.id == messageId }) scrollToMessageId = messageId
+        else errorMessage = "Yanıtlanan mesaj bu ekranda yüklü değil."
+    }
+    fun consumeScrollTarget() { scrollToMessageId = null }
+
+    // ── F20: @bahsetme ───────────────────────────────────────────────────────
+    // Metin kutusu VM'de tutuluyor: bahsetme algılaması ve alıntı/gönderim mantığı aynı yerde olsun.
+    var messageDraft by mutableStateOf(""); private set
+    /** "@" sonrası yazılan önek (null → öneri listesi kapalı). */
+    var mentionQuery by mutableStateOf<String?>(null); private set
+    // Seçilen bahsetmeler: "@Ad Soyad" metni → user_id. Gönderirken metinde HÂLÂ duranlar taşınır
+    // (kullanıcı yazıyı silmişse bahsetme de düşer).
+    private var pickedMentions by mutableStateOf<Map<String, String>>(emptyMap())
+
+    fun onDraftChange(text: String, roomId: String) {
+        messageDraft = text
+        onTyping(roomId)
+        // Son "@"den sonra BOŞLUK yoksa öneri listesi açılır. Basit ve yeterli: imleç konumu
+        // takip edilmiyor (Compose'da ayrı bir TextFieldValue durumu gerektirirdi).
+        val son = text.substringAfterLast('@', missingDelimiterValue = "")
+        mentionQuery = if (text.contains('@') && !son.contains(' ') && son.length <= 20) son else null
+    }
+
+    /** Bahsetme önerileri: odanın üyeleri (rehberin tamamı DEĞİL — odada olmayan anılamaz). */
+    val mentionCandidates: List<RoomMemberDto>
+        get() {
+            val q = mentionQuery?.trim()?.lowercase() ?: return emptyList()
+            if (selectedRoom?.type == "dm") return emptyList()      // DM'de bahsetmenin anlamı yok
+            return members
+                .filter { it.userId != myUserId && !it.fullName.isNullOrBlank() }
+                .filter { q.isBlank() || it.fullName!!.lowercase().contains(q) }
+                .take(6)
+        }
+
+    /** Öneriden kişi seçildi → metindeki yarım "@xxx" tamamlanır, id kaydedilir. */
+    fun pickMention(member: RoomMemberDto) {
+        val ad = member.fullName ?: return
+        val etiket = "@$ad"
+        messageDraft = messageDraft.substringBeforeLast('@') + "$etiket "
+        pickedMentions = pickedMentions + (etiket to member.userId)
+        mentionQuery = null
+    }
+
+    /** Gönderim anında geçerli olan bahsetmeler: etiketi metinde HÂLÂ duranlar. */
+    private fun gecerliMentionlar(text: String): List<String> =
+        pickedMentions.filterKeys { text.contains(it) }.values.distinct()
+
+    // ── F14: silme ───────────────────────────────────────────────────────────
+    /** "Herkesten sil" yetkisi: gönderen · grup yöneticisi · ders öğretmeni · sistem admini.
+     *  (Sunucu aynı kuralı uyguluyor; burada yalnız menüde gereksiz seçenek göstermemek için.) */
+    fun canDeleteForAll(m: MessageDto): Boolean {
+        if (m.isDeleted) return false
+        if (m.senderId == myUserId) return true
+        val odadakiRolum = members.firstOrNull { it.userId == myUserId }?.role
+        return odadakiRolum == "admin" || odadakiRolum == "teacher" || myRole == "admin"
+    }
+
+    /** "Benden sil": mesaj yalnız BENİM listemden düşer (karşı taraf görmeye devam eder). */
+    fun deleteForMe(messageId: String) {
+        actionMessage = null
+        viewModelScope.launch {
+            messaging.hideMessage(messageId)
+                .onSuccess { messages = messages.filterNot { it.id == messageId } }
+                .onFailure { errorMessage = it.toMessage() }
+        }
+    }
+
+    /** "Herkesten sil": içerik herkes için gider. Satır kalır → alıntı zinciri kopmaz. */
+    fun deleteForEveryone(messageId: String) {
+        actionMessage = null
+        viewModelScope.launch {
+            messaging.deleteMessageForAll(messageId)
+                .onSuccess { markDeletedLocally(messageId) }
+                .onFailure { errorMessage = it.toMessage() }
+        }
+    }
+
+    /** Silinen mesajı yerelde boşalt (kendi işlemim ya da WS'ten gelen `message.deleted`). */
+    private fun markDeletedLocally(messageId: String) {
+        messages = messages.map {
+            if (it.id == messageId)
+                it.copy(content = null, mediaId = null, mediaKind = null,
+                        isDeleted = true, reactions = emptyList())
+            else it
+        }
+        // Alıntısı bu mesaja bakan baloncuklar da "silindi" görünmeli (sunucu da öyle döndürüyor).
+        messages = messages.map {
+            if (it.replyToId == messageId)
+                it.copy(replyToContent = null, replyToMediaKind = null, replyToIsDeleted = true)
+            else it
+        }
+        if (replyingTo?.id == messageId) replyingTo = null
+        if (selectedRoom?.pinnedMessageId == messageId) {
+            selectedRoom = selectedRoom?.copy(pinnedMessageId = null, pinnedContent = null)
+        }
+    }
+
+    // ── F11: emoji tepkisi ───────────────────────────────────────────────────
+    /** Tepki koy / değiştir / kaldır. Aynı emojiye tekrar dokunmak kaldırır (WhatsApp deseni). */
+    fun toggleReaction(messageId: String, emoji: String) {
+        actionMessage = null
+        val mevcut = messages.firstOrNull { it.id == messageId }
+            ?.reactions.orEmpty().firstOrNull { it.mine }
+        viewModelScope.launch {
+            val sonuc = if (mevcut?.emoji == emoji) messaging.removeReaction(messageId)
+                        else messaging.setReaction(messageId, emoji)
+            sonuc
+                .onSuccess { ozet -> applyReactions(messageId, ozet) }
+                .onFailure { errorMessage = it.toMessage() }
+        }
+    }
+
+    private fun applyReactions(messageId: String, ozet: List<ReactionDto>) {
+        messages = messages.map { if (it.id == messageId) it.copy(reactions = ozet) else it }
+    }
+
+    /** WS'ten gelen tepki güncellemesi: `mine` YOK (tepkiyi verene göre hesaplanmıştı) →
+     *  kendi durumumu yerelde koruyup yalnız emoji+sayıyı tazeliyorum. */
+    private fun applyLiveReactions(messageId: String, gelen: List<ReactionDto>) {
+        val benimki = messages.firstOrNull { it.id == messageId }
+            ?.reactions.orEmpty().firstOrNull { it.mine }?.emoji
+        applyReactions(messageId, gelen.map { it.copy(mine = it.emoji == benimki) })
+    }
+
+    // ── F13: grup adı / fotoğrafı ────────────────────────────────────────────
+    var groupEditOpen by mutableStateOf(false); private set
+    fun openGroupEdit() { groupEditOpen = true }
+    fun closeGroupEdit() { groupEditOpen = false }
+
+    fun renameGroup(yeniAd: String) {
+        val room = selectedRoom ?: return
+        val ad = yeniAd.trim()
+        if (ad.isBlank() || groupBusy) return
+        groupBusy = true
+        viewModelScope.launch {
+            messaging.updateRoom(room.id, name = ad)
+                .onSuccess { applyRoomUpdate(it) }
+                .onFailure { errorMessage = it.toMessage() }
+            groupBusy = false
+        }
+    }
+
+    /** Grup fotoğrafı: seç → küçült → media-service'e yükle → odaya bağla. */
+    fun changeGroupPhoto(uri: Uri) {
+        val room = selectedRoom ?: return
+        if (groupBusy) return
+        groupBusy = true; errorMessage = null
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.IO) { readAndDownsize(uri, maxDim = 512) }
+            if (bytes == null) {
+                errorMessage = "Fotoğraf okunamadı."
+            } else {
+                // Kapsam ODA: fotoğrafı yalnız oda üyeleri indirebilsin (media-service üyeliği
+                // messaging'e sorar). Avatar gibi herkese açık DEĞİL — grup gizli olabilir.
+                media.upload(bytes, "grup.jpg", "image/jpeg", MediaScope.room(room.id))
+                    .onSuccess { m ->
+                        messaging.updateRoom(room.id, avatarMediaId = m.id)
+                            .onSuccess { applyRoomUpdate(it) }
+                            .onFailure { errorMessage = it.toMessage() }
+                    }
+                    .onFailure { errorMessage = it.toMessage() }
+            }
+            groupBusy = false
+        }
+    }
+
+    fun removeGroupPhoto() {
+        val room = selectedRoom ?: return
+        if (groupBusy) return
+        groupBusy = true
+        viewModelScope.launch {
+            messaging.updateRoom(room.id, clearAvatar = true)
+                .onSuccess { applyRoomUpdate(it) }
+                .onFailure { errorMessage = it.toMessage() }
+            groupBusy = false
+        }
+    }
+
+    /** Sunucudan dönen güncel odayı hem açık sohbete hem listeye yaz (tek yerden). */
+    private fun applyRoomUpdate(room: RoomDto) {
+        if (selectedRoom?.id == room.id) selectedRoom = room
+        rooms = rooms.map { if (it.id == room.id) room else it }
+    }
+
+    /** WS'ten gelen oda güncellemesi — BAŞKASININ yaptığı değişiklik.
+     *  Yalnız herkese ait alanlar alınır: `muted_until` KİŞİSELDİR, yayındaki değer
+     *  değişikliği yapan kişinindir → kendi sessizlik durumumu ezmemeli. */
+    private fun applyLiveRoomUpdate(gelen: RoomDto) {
+        fun birlestir(eski: RoomDto) = eski.copy(
+            name = gelen.name,
+            avatarMediaId = gelen.avatarMediaId,
+            pinnedMessageId = gelen.pinnedMessageId,
+            pinnedContent = gelen.pinnedContent,
+        )
+        if (selectedRoom?.id == gelen.id) selectedRoom = birlestir(selectedRoom!!)
+        rooms = rooms.map { if (it.id == gelen.id) birlestir(it) else it }
+    }
+
+    // ── F15: okundu tiki ─────────────────────────────────────────────────────
+    /** Bu mesajı kaç kişi okudu (gönderenin kendisi sayılmaz).
+     *  Kural: üyenin last_read_at'i mesajın created_at'inden SONRAYSA okumuştur.
+     *
+     *  Burada metin karşılaştırması GÜVENLİ (isMuted'ın aksine): iki zaman da AYNI sunucudan,
+     *  aynı biçimde (UTC +00:00) geliyor → sözlük sırası zaman sırasıyla örtüşüyor. Tek kusur,
+     *  mikrosaniyesi tam 0 olan bir zaman damgasında Python'un kesri hiç yazmaması (aynı saniye
+     *  içinde sıralama şaşabilir) — tik göstergesi için önemsiz.
+     *  Mesaj başına okundu satırı tutulmadığı için (mesaj×üye kadar satır olurdu) bu
+     *  türetme yapılıyor — [[SERVICES]]'teki `read_receipts` tablosu bilerek yazılmadı. */
+    fun readCount(m: MessageDto): Int =
+        members.count { it.userId != m.senderId && (it.lastReadAt ?: "") > m.createdAt }
+
+    /** DM'de çift tik: karşı taraf okudu mu. Grup/ders odasında readCount kullanılır. */
+    fun isReadByPeer(m: MessageDto): Boolean {
+        val room = selectedRoom ?: return false
+        if (room.type != "dm" || m.senderId != myUserId) return false
+        val peer = room.peerId ?: return false
+        return (members.firstOrNull { it.userId == peer }?.lastReadAt ?: "") > m.createdAt
+    }
+
+    /** Üye listesini sessizce çek (hata gösterilmez: tik/bahsetme olmadan da sohbet çalışır). */
+    private fun loadMembers(roomId: String) {
+        viewModelScope.launch {
+            messaging.members(roomId).onSuccess { if (selectedRoom?.id == roomId) members = it }
+        }
+    }
+
+    // ── F16: sessize alma ────────────────────────────────────────────────────
+    /** Oda sessize alınmış mı (süresi GEÇMEMİŞSE). Sunucu süresi dolmuş kaydı temizlemez.
+     *
+     *  DİKKAT: ISO metinleri DÜZ KARŞILAŞTIRILAMAZ — sunucu UTC (+00:00), telefon yerel
+     *  saat diliminde (+03:00) yazar; metin sıralaması saat dilimini bilmediği için
+     *  "sessiz mi" sorusuna yanlış cevap verirdi. Bu yüzden gerçekten ayrıştırılıyor.
+     *  Bozuk/beklenmedik biçimde "sessiz değil" kabul edilir (bildirim susmaktansa gelsin). */
+    fun isMuted(room: RoomDto): Boolean {
+        val until = room.mutedUntil ?: return false
+        return runCatching {
+            java.time.OffsetDateTime.parse(until).isAfter(java.time.OffsetDateTime.now())
+        }.getOrDefault(false)
+    }
+
+    /** Sessize al / sessizliği kaldır. until=null → süresiz. */
+    fun toggleMute(room: RoomDto, until: String? = null) {
+        viewModelScope.launch {
+            val sonuc = if (isMuted(room)) messaging.unmute(room.id) else messaging.mute(room.id, until)
+            sonuc
+                .onSuccess { applyRoomUpdate(it) }        // muted_until KİŞİSEL → doğrudan yazılır
+                .onFailure { errorMessage = it.toMessage() }
+        }
+    }
+
+    // ── F17: sabitleme ───────────────────────────────────────────────────────
+    /** Sabitleme yetkisi: DM'de iki taraf da, grupta yönetici, ders odasında öğretmen. */
+    val canPin: Boolean
+        get() {
+            val room = selectedRoom ?: return false
+            if (room.type == "dm") return true
+            val rol = members.firstOrNull { it.userId == myUserId }?.role
+            return rol == "admin" || rol == "teacher"
+        }
+
+    fun pinMessage(messageId: String) {
+        val room = selectedRoom ?: return
+        actionMessage = null
+        viewModelScope.launch {
+            messaging.pin(room.id, messageId)
+                .onSuccess { applyRoomUpdate(it) }
+                .onFailure { errorMessage = it.toMessage() }
+        }
+    }
+
+    fun unpinMessage() {
+        val room = selectedRoom ?: return
+        viewModelScope.launch {
+            messaging.unpin(room.id)
+                .onSuccess { applyRoomUpdate(it) }
+                .onFailure { errorMessage = it.toMessage() }
+        }
+    }
+
+    // ── F12: arama ───────────────────────────────────────────────────────────
+    var searchOpen by mutableStateOf(false); private set
+    var searchQuery by mutableStateOf(""); private set
+    var searchResults by mutableStateOf<List<MessageSearchDto>>(emptyList()); private set
+    var searchBusy by mutableStateOf(false); private set
+    private var searchJob: Job? = null
+
+    // Sohbet İÇİ aramada eşleşmeler arasında gezinme (WhatsApp deseni: liste değil ↑/↓).
+    // Sunucu en YENİden eskiye sıralı gönderiyor → index 0 = en yeni eşleşme.
+    // "↑" geçmişe gider (index artar), "↓" bugüne gelir (index azalır).
+    var searchIndex by mutableStateOf(0); private set
+    val searchMatchCount: Int get() = searchResults.size
+
+    fun openSearch() { searchOpen = true }
+    fun closeSearch() {
+        searchOpen = false; searchQuery = ""; searchResults = emptyList(); searchIndex = 0
+    }
+
+    /** ↑ — daha ESKİ eşleşmeye git. */
+    fun previousMatch() = gotoMatch(searchIndex + 1)
+
+    /** ↓ — daha YENİ eşleşmeye git. */
+    fun nextMatch() = gotoMatch(searchIndex - 1)
+
+    private fun gotoMatch(hedef: Int) {
+        if (searchResults.isEmpty()) return
+        // Uçlarda döngü YOK: WhatsApp'ta da son eşleşmede ok pasifleşir, başa sarmaz.
+        val yeni = hedef.coerceIn(0, searchResults.lastIndex)
+        searchIndex = yeni
+        scrollToMessageId = searchResults[yeni].id
+    }
+
+    /**
+     * Arama kutusu değişti. İki mod: oda AÇIKSA o odanın içinde, kapalıysa TÜM sohbetlerde.
+     * 300 ms geciktirme (debounce): her harfte istek atılsaydı sunucuya gereksiz yük binerdi.
+     * Sunucu 2 karakterden kısasını 422 ile reddediyor → daha kısa yazıda hiç istek atılmıyor.
+     */
+    fun onSearchQueryChange(q: String) {
+        searchQuery = q
+        searchJob?.cancel()
+        if (q.trim().length < 2) {
+            searchResults = emptyList(); searchIndex = 0; searchBusy = false; return
+        }
+        searchBusy = true
+        searchJob = viewModelScope.launch {
+            delay(300)
+            val oda = selectedRoom
+            val sonuc = if (oda != null) messaging.searchInRoom(oda.id, q.trim())
+                        else messaging.searchAll(q.trim())
+            sonuc
+                .onSuccess {
+                    searchResults = it
+                    searchIndex = 0
+                    // Sohbet içindeysek EN YENİ eşleşmeye kendiliğinden zıpla (WhatsApp da öyle):
+                    // kullanıcı yazdıktan sonra ayrıca ok'a basmak zorunda kalmasın.
+                    if (oda != null && it.isNotEmpty()) scrollToMessageId = it.first().id
+                }
+                .onFailure { errorMessage = it.toMessage(); searchResults = emptyList() }
+            searchBusy = false
+        }
+    }
+
+    /** Arama sonucuna dokunuldu: gerekiyorsa odayı aç, sonra mesaja zıpla. */
+    fun openSearchResult(sonuc: MessageSearchDto) {
+        val hedefOda = rooms.firstOrNull { it.id == sonuc.roomId }
+        if (hedefOda != null && selectedRoom?.id != hedefOda.id) {
+            openRoom(hedefOda)
+            // Mesajlar yüklendikten SONRA zıplanmalı; yükleme bitene kadar kısa bekle.
+            viewModelScope.launch {
+                repeat(20) {
+                    delay(100)
+                    if (messages.any { m -> m.id == sonuc.id }) { scrollToMessageId = sonuc.id; return@launch }
+                }
+            }
+        } else {
+            scrollToMessageId = sonuc.id
+        }
+        searchOpen = false; searchQuery = ""; searchResults = emptyList()
+    }
+
+    // ── F18: medya galerisi ──────────────────────────────────────────────────
+    var galleryOpen by mutableStateOf(false); private set
+    var galleryItems by mutableStateOf<List<MessageDto>>(emptyList()); private set
+    var galleryLoading by mutableStateOf(false); private set
+
+    /** "Sohbette paylaşılan medya" — ayrı uç değil, mesaj listesinin süzülmüş hâli. */
+    fun openGallery() {
+        val room = selectedRoom ?: return
+        galleryOpen = true; galleryLoading = true; galleryItems = emptyList()
+        viewModelScope.launch {
+            messaging.messages(room.id, onlyMedia = true)
+                .onSuccess { galleryItems = it.reversed() }     // en yeni önce
+                .onFailure { errorMessage = it.toMessage() }
+            galleryLoading = false
+        }
+    }
+    fun closeGallery() { galleryOpen = false; galleryItems = emptyList() }
+
+    // ── F17b: iletme (forward) ───────────────────────────────────────────────
+    var forwarding by mutableStateOf<MessageDto?>(null); private set
+    var forwardBusy by mutableStateOf(false); private set
+
+    fun startForward(m: MessageDto) { forwarding = m; actionMessage = null }
+    fun cancelForward() { forwarding = null }
+
+    /**
+     * Mesajı seçilen odalara ilet. Yeni uç GEREKMEZ: mevcut gönderme ucu kullanılır ve
+     * medyada AYNI media_id paylaşılır — dosya kopyalanmaz (media-service içerik deposu,
+     * aynı fiş birden çok mesajda durabilir). Alıntı taşınmaz: alıntının hedefi başka odada.
+     */
+    fun forwardTo(roomIds: Set<String>) {
+        val m = forwarding ?: return
+        if (roomIds.isEmpty() || forwardBusy) return
+        forwardBusy = true; errorMessage = null
+        viewModelScope.launch {
+            var hata: String? = null
+            roomIds.forEach { hedef ->
+                messaging.send(hedef, content = m.content, mediaId = m.mediaId, mediaKind = m.mediaKind)
+                    .onFailure { hata = it.toMessage() }
+            }
+            errorMessage = hata
+            forwardBusy = false
+            forwarding = null
+            loadRooms()               // iletilen odaların önizlemesi güncellensin
+        }
+    }
+
+    // ── F22: son görülme ─────────────────────────────────────────────────────
+    var lastSeenByUser by mutableStateOf<Map<String, String?>>(emptyMap()); private set
+
+    private fun loadLastSeen(userIds: List<String>) {
+        if (userIds.isEmpty()) return
+        viewModelScope.launch { lastSeenByUser = lastSeenByUser + messaging.lastSeen(userIds) }
+    }
+
+    /** DM başlığındaki alt satır: "çevrimiçi" > "son görülme …" > oda türü. Ekran biçimlendirir. */
+    fun peerLastSeen(room: RoomDto): String? =
+        if (room.type == "dm") lastSeenByUser[room.peerId] else null
+
     fun loadMessages(roomId: String) {
         isLoading = true; errorMessage = null
         viewModelScope.launch {
@@ -543,10 +1046,19 @@ class MessagesViewModel @Inject constructor(
         val room = selectedRoom ?: return
         val text = content.trim()
         if (text.isBlank() || isSending) return
+        // Yanıt ve bahsetmeler gönderim ANINDA dondurulur: istek sürerken kullanıcı alıntıyı
+        // iptal ederse yanlış mesaja yanıt verilmiş olmasın.
+        val yanit = replyingTo?.id
+        val anilanlar = gecerliMentionlar(text)
         isSending = true; errorMessage = null
         viewModelScope.launch {
-            messaging.send(room.id, content = text)
-                .onSuccess { appendMessage(it) }          // kendi mesajı anında (WS yankısı dedup'lanır)
+            messaging.send(room.id, content = text, replyToId = yanit, mentionIds = anilanlar)
+                .onSuccess {
+                    appendMessage(it)                     // kendi mesajı anında (WS yankısı dedup'lanır)
+                    replyingTo = null
+                    pickedMentions = emptyMap()
+                    messageDraft = ""
+                }
                 .onFailure { errorMessage = it.toMessage() }
             isSending = false
         }
@@ -766,6 +1278,8 @@ class MessagesViewModel @Inject constructor(
 
     fun logout(onDone: () -> Unit) {
         viewModelScope.launch {
+            socket.disconnect()   // onCleared'a bırakma: soket kapanmazsa sunucu bizi
+                                  // çevrimiçi sanmaya devam eder ve push'lar bastırılır
             auth.logout()
             onDone()
         }

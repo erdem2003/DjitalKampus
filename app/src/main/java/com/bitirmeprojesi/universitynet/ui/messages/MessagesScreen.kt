@@ -9,14 +9,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,10 +29,14 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -41,24 +49,38 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +97,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,14 +112,18 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
+import com.bitirmeprojesi.universitynet.data.network.dto.MessageSearchDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
 import com.bitirmeprojesi.universitynet.di.NetworkModule
 import com.bitirmeprojesi.universitynet.ui.common.Avatar
 import com.bitirmeprojesi.universitynet.ui.common.ProfileSheet
+import kotlinx.coroutines.delay
 import java.io.File
 
 private val Brand = Color(0xFF6A5AE0)
@@ -156,12 +186,13 @@ private fun RoomList(viewModel: MessagesViewModel, onLoggedOut: () -> Unit, show
         // Arama — Keşfet'teki kutunun aynısı; oda adı/kişi adı + son mesaj metninde arar (mobilde süzülür).
         OutlinedTextField(
             value = viewModel.roomQuery,
-            onValueChange = viewModel::onRoomQueryChange,
-            placeholder = { Text("Sohbetlerde ara…") },
+            // Tek kutu iki aramayı birden besler: yerel (oda/kişi adı) + sunucu (mesaj geçmişi).
+            onValueChange = viewModel::onRoomSearchChange,
+            placeholder = { Text("Sohbetlerde ve mesajlarda ara…") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (viewModel.roomQuery.isNotBlank()) {
-                    IconButton(onClick = { viewModel.onRoomQueryChange("") }) {
+                    IconButton(onClick = { viewModel.onRoomSearchChange("") }) {
                         Icon(Icons.Filled.Close, contentDescription = "Aramayı temizle")
                     }
                 }
@@ -183,7 +214,8 @@ private fun RoomList(viewModel: MessagesViewModel, onLoggedOut: () -> Unit, show
                 viewModel.rooms.isEmpty() ->
                     CenterIconText(Icons.Outlined.ChatBubbleOutline, "Henüz sohbet yok.\nBir derse kaydedildiğinde odası burada görünür.\nSağ üstteki düğmeyle grup kurabilirsin.")
 
-                odalar.isEmpty() ->
+                // Ad eşleşmesi olmasa bile MESAJ sonucu olabilir → o durumda liste çizilir.
+                odalar.isEmpty() && viewModel.searchResults.isEmpty() ->
                     CenterIconText(Icons.Outlined.ChatBubbleOutline, "Aramaya uyan sohbet yok.")
 
                 else -> LazyColumn(
@@ -198,11 +230,61 @@ private fun RoomList(viewModel: MessagesViewModel, onLoggedOut: () -> Unit, show
                             preview = if (viewModel.isTyping(r.id)) "yazıyor…" else viewModel.lastMessagePreview(r),
                             typing = viewModel.isTyping(r.id),
                             online = viewModel.isPeerOnline(r),
+                            muted = viewModel.isMuted(r),
                         ) { viewModel.openRoom(r) }
+                    }
+
+                    // F12: mobildeki süzme yalnız YÜKLÜ son mesaja bakabiliyor; geçmişte arama
+                    // ancak sunucuda mümkün. İki sonuç aynı listede birleşir — üstte sohbetler,
+                    // altta o metnin geçtiği mesajlar.
+                    if (viewModel.searchResults.isNotEmpty()) {
+                        item(key = "mesaj-basligi") {
+                            Text(
+                                "Mesajlarda",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp, start = 4.dp),
+                            )
+                        }
+                        items(viewModel.searchResults, key = { "arama-" + it.id }) { s ->
+                            SearchResultRow(s) { viewModel.openSearchResult(s) }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/** Sohbet listesindeki sunucu arama sonucu satırı (F12) — hangi sohbette geçtiğini de yazar. */
+@Composable
+private fun SearchResultRow(sonuc: MessageSearchDto, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable { onClick() }
+            .padding(12.dp),
+    ) {
+        Text(
+            sonuc.content.orEmpty(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            // DM'de odanın adı boş → başlık karşı tarafın adıdır (sunucu peer_name gönderiyor).
+            listOfNotNull(
+                sonuc.peerName ?: sonuc.roomName?.ifBlank { null },
+                sonuc.senderName,
+                saatKisa(sonuc.createdAt),
+            ).joinToString(" · "),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -214,9 +296,13 @@ private fun RoomRow(
     preview: String,
     typing: Boolean = false,
     online: Boolean = false,
+    muted: Boolean = false,
     onClick: () -> Unit,
 ) {
     val isDm = room.type == "dm"
+    // Avatar DM'de kişinin, GRUPTA grubun kendi fotoğrafı (F13); ders odasında ikon kalır
+    // (görünümünü kullanıcı yönetmiyor, üyeliği bile academic olaylarından geliyor).
+    val avatarliMi = isDm || room.type == "group"
     Row(
         Modifier
             .fillMaxWidth()
@@ -226,8 +312,7 @@ private fun RoomRow(
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // DM'de kişinin avatarı (yoksa baş harfi); ders/grupta sohbet ikonu.
-        if (isDm) {
+        if (avatarliMi) {
             Box {
                 Avatar(avatarMediaId, title, size = 44.dp)
                 if (online) {
@@ -250,7 +335,15 @@ private fun RoomRow(
         }
         Spacer(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                // F16: sessize alınmış sohbet — rozet yine görünür, yalnız PUSH susar.
+                if (muted) {
+                    Spacer(Modifier.size(5.dp))
+                    Icon(Icons.Filled.NotificationsOff, contentDescription = "Sessize alındı",
+                         tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                }
+            }
             // Önizleme varsa son mesaj, yoksa oda türü ("Ders sohbeti" vb.)
             Text(
                 preview.ifBlank { roomTypeTr(room.type) },
@@ -333,8 +426,12 @@ private fun ProfilKarti(viewModel: MessagesViewModel) {
 // ── Sohbet ───────────────────────────────────────────────────────────────────
 @Composable
 private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
-    var draft by remember { mutableStateOf("") }
+    // Metin kutusu artık VM'de: @bahsetme algılaması ve alıntı/gönderim mantığı aynı yerde olsun
+    // (ekranda kalsaydı VM bahsetme önerisini metne göre üretemezdi).
+    val draft = viewModel.messageDraft
     val listState = rememberLazyListState()
+    var vurgulanan by remember { mutableStateOf<String?>(null) }   // zıplanan mesaj (kısa parlama)
+    var menuAcik by remember { mutableStateOf(false) }             // başlıktaki ⋮ menüsü
     val context = LocalContext.current
     var fullscreenId by remember { mutableStateOf<String?>(null) }   // tam ekran görüntülenen foto media_id'si
     var playerId by remember { mutableStateOf<String?>(null) }       // oynatılan video/ses media_id'si
@@ -369,6 +466,19 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
         if (viewModel.messages.isNotEmpty()) listState.animateScrollToItem(viewModel.messages.lastIndex)
     }
 
+    // Alıntıya/arama sonucuna dokununca o mesaja zıpla + kısa süre vurgula (F10/F12).
+    val hedefMesaj = viewModel.scrollToMessageId
+    LaunchedEffect(hedefMesaj) {
+        if (hedefMesaj == null) return@LaunchedEffect
+        val idx = viewModel.messages.indexOfFirst { it.id == hedefMesaj }
+        viewModel.consumeScrollTarget()
+        if (idx < 0) return@LaunchedEffect
+        listState.animateScrollToItem(idx)
+        vurgulanan = hedefMesaj
+        delay(1500)                 // parlama sönsün; kalıcı vurgu dikkat dağıtırdı
+        vurgulanan = null
+    }
+
     // İndirilen belgeyi harici uygulamada aç (VM tetikler → tek seferlik).
     val fileToOpen = viewModel.fileToOpen
     LaunchedEffect(fileToOpen) {
@@ -390,32 +500,74 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
             IconButton(onClick = viewModel::backToRooms) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
             }
+
+            // Başlıkta profil fotoğrafı (WhatsApp): DM'de karşı tarafın avatarı + çevrimiçi noktası,
+            // grupta grubun fotoğrafı, ders odasında ikon (görünümünü kullanıcı yönetmiyor).
+            // Fotoğrafa dokunmak başlıkla AYNI şeyi yapar (kişi kartı / katılımcı listesi).
+            val basligaDokun = {
+                if (room.type == "dm") {
+                    room.peerId?.let {
+                        viewModel.openProfile(it, viewModel.displayName(room), null,
+                                              room.peerAvatarMediaId)
+                    }
+                } else viewModel.openMembers()
+            }
+            if (room.type == "course") {
+                Box(
+                    Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
+                        .background(Brand.copy(alpha = 0.14f))
+                        .clickable { basligaDokun() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null,
+                         tint = Brand, modifier = Modifier.size(20.dp))
+                }
+            } else {
+                Box(Modifier.clickable { basligaDokun() }) {
+                    Avatar(viewModel.roomAvatarMediaId(room), viewModel.displayName(room), size = 38.dp)
+                    if (viewModel.isPeerOnline(room)) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(12.dp)
+                                .background(MaterialTheme.colorScheme.background, CircleShape)
+                                .padding(2.dp)
+                                .background(Color(0xFF22C55E), CircleShape),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.size(10.dp))
+
             Column(
                 Modifier
                     .weight(1f)
                     // Başlığa dokun → DM'de karşı tarafın kartı, grup ve DERS odasında katılımcı listesi.
                     // Ders odasında liste SALT OKUNUR (üyeliği academic olayları yönetir).
+                    // Fotoğrafla aynı davranış (yukarıdaki basligaDokun).
                     .clickable(
                         enabled = (room.type == "dm" && room.peerId != null) ||
                             room.type == "group" || room.type == "course"
-                    ) {
-                        if (room.type == "dm") {
-                            room.peerId?.let {
-                                viewModel.openProfile(it, viewModel.displayName(room), null, room.peerAvatarMediaId)
-                            }
-                        } else {
-                            viewModel.openMembers()
-                        }
-                    },
+                    ) { basligaDokun() },
             ) {
-                Text(viewModel.displayName(room), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                // Öncelik: "yazıyor…" > "çevrimiçi" > oda türü
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(viewModel.displayName(room), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                    // F16: sessize alınmış sohbette başlıkta çanla ikonu (WhatsApp deseni).
+                    if (viewModel.isMuted(room)) {
+                        Spacer(Modifier.size(6.dp))
+                        Icon(Icons.Filled.NotificationsOff, contentDescription = "Sessize alındı",
+                             tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                    }
+                }
+                // Öncelik: "yazıyor…" > "çevrimiçi" > "son görülme" (F22) > oda türü
                 val yaziyor = viewModel.isTyping(room.id)
                 val online = viewModel.isPeerOnline(room)
+                val sonGorulme = viewModel.peerLastSeen(room)
                 Text(
                     when {
                         yaziyor -> "yazıyor…"
                         online -> "çevrimiçi"
+                        room.type == "dm" && sonGorulme != null -> sonGorulmeMetni(sonGorulme)
                         room.type == "group" -> "Grup · üyeleri gör"
                         room.type == "course" -> "Ders odası · katılımcıları gör"
                         else -> roomTypeTr(room.type)
@@ -425,7 +577,56 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                     fontWeight = if (yaziyor || online) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
-            // Yenile düğmesi yok: oda açılınca mesajlar zaten çekiliyor, yenileri WS ile canlı geliyor.
+            // Arama (F12) doğrudan düğmede — en sık kullanılan; gerisi ⋮ menüsünde.
+            IconButton(onClick = viewModel::openSearch) {
+                Icon(Icons.Filled.Search, contentDescription = "Sohbette ara",
+                     tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Box {
+                IconButton(onClick = { menuAcik = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Sohbet menüsü",
+                         tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                DropdownMenu(expanded = menuAcik, onDismissRequest = { menuAcik = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Medya") },
+                        leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null, tint = Brand) },
+                        onClick = { menuAcik = false; viewModel.openGallery() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (viewModel.isMuted(room)) "Sessizliği kaldır" else "Sessize al") },
+                        leadingIcon = {
+                            Icon(if (viewModel.isMuted(room)) Icons.Filled.Notifications
+                                 else Icons.Filled.NotificationsOff, null, tint = Brand)
+                        },
+                        onClick = { menuAcik = false; viewModel.toggleMute(room) },
+                    )
+                    // Grup adı/fotoğrafı yalnız YÖNETİCİ değiştirebilir; ders odasının adı
+                    // academic'ten geldiği için orada seçenek hiç gösterilmez.
+                    if (viewModel.isGroupRoom && viewModel.amGroupAdmin) {
+                        DropdownMenuItem(
+                            text = { Text("Grubu düzenle") },
+                            leadingIcon = { Icon(Icons.Filled.Edit, null, tint = Brand) },
+                            onClick = { menuAcik = false; viewModel.openGroupEdit() },
+                        )
+                    }
+                }
+            }
+        }
+
+        // F17: sabitlenmiş mesaj şeridi — herkes aynısını görür; dokun → o mesaja zıpla.
+        if (room.pinnedMessageId != null) {
+            PinnedBanner(
+                content = room.pinnedContent,
+                canUnpin = viewModel.canPin,
+                onClick = { viewModel.jumpToMessage(room.pinnedMessageId) },
+                onUnpin = viewModel::unpinMessage,
+            )
+        }
+
+        // F12: arama çubuğu — açıkken mesaj listesinin ÜSTÜNDE sonuçları gösterir.
+        if (viewModel.searchOpen) {
+            ChatSearchBar(viewModel)
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -441,11 +642,19 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(viewModel.messages, key = { it.id }) { m ->
+                        val baskasinin = m.senderId != viewModel.myUserId
                         MessageBubble(
-                            m,
-                            isMine = m.senderId == viewModel.myUserId,
+                            viewModel = viewModel,
+                            message = m,
+                            isMine = !baskasinin,
                             downloading = viewModel.downloadingMediaId == m.mediaId,
-                            showSender = room.type != "dm" && m.senderId != viewModel.myUserId,
+                            showSender = room.type != "dm" && baskasinin,
+                            // F13: grup/ders odasında baloncuk yanında gönderen avatarı.
+                            // Avatar users_read projeksiyonundan üye listesiyle geliyor (ek çağrı yok).
+                            showAvatar = room.type != "dm" && baskasinin,
+                            avatarMediaId = viewModel.members
+                                .firstOrNull { it.userId == m.senderId }?.avatarMediaId,
+                            vurgulu = vurgulanan == m.id,
                             onSenderClick = { viewModel.openProfile(m.senderId, m.senderName) },
                             onImageClick = { fullscreenId = it },
                             onPlayClick = { playerId = it },
@@ -458,6 +667,19 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
 
         viewModel.errorMessage?.let { msg ->
             Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+        }
+
+        // F20: "@" yazılınca üye önerileri (metin kutusunun hemen üstünde).
+        MentionSuggestions(viewModel)
+
+        // F10: yanıtlanan mesajın alıntı şeridi (metin kutusunun üstünde).
+        viewModel.replyingTo?.let { yanit ->
+            ReplyStrip(
+                message = yanit,
+                senderLabel = if (yanit.senderId == viewModel.myUserId) "Sen"
+                              else yanit.senderName ?: "Mesaj",
+                onCancel = viewModel::cancelReply,
+            )
         }
 
         // Bekleyen ek varsa: önizleme + açıklama + gönder (yüklenirken spinner). Yoksa: normal mesaj kutusu.
@@ -495,7 +717,8 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                     } else {
                         OutlinedTextField(
                             value = draft,
-                            onValueChange = { draft = it; viewModel.onTyping(room.id) },
+                            // onDraftChange hem "yazıyor" sinyalini gönderir hem "@" algılar (F20).
+                            onValueChange = { viewModel.onDraftChange(it, room.id) },
                             placeholder = { Text("Mesaj yaz…") },
                             shape = RoundedCornerShape(24.dp),
                             maxLines = 4,
@@ -507,7 +730,9 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                 // Metin varsa Gönder; boşsa/kayıtta Mikrofon (basılı tut → kaydet, bırak → gönder).
                 if (!recording && draft.isNotBlank()) {
                     IconButton(
-                        onClick = { viewModel.send(draft); draft = "" },
+                        // Metni VM temizler (gönderim başarılıysa) — burada sıfırlansaydı
+                        // hata durumunda kullanıcının yazdığı kaybolurdu.
+                        onClick = { viewModel.send(draft) },
                         enabled = !viewModel.isSending,
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Gönder", tint = Brand)
@@ -530,6 +755,259 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
     // Tam ekran görüntüleyiciler (baloncuğa dokununca). Dialog = ayrı pencere, konumdan bağımsız.
     fullscreenId?.let { id -> FullscreenImageDialog(id) { fullscreenId = null } }
     playerId?.let { id -> FullscreenPlayerDialog(viewModel, id) { playerId = null } }
+
+    // Faz 4 katmanları — hepsi sohbetin ÜSTÜNDE açılır.
+    viewModel.actionMessage?.let { m -> MessageActionSheet(viewModel, m) }   // uzun bas menüsü
+    ForwardDialog(viewModel)                                                 // ilet (forwarding null ise çizmez)
+    if (viewModel.galleryOpen) MediaGalleryDialog(viewModel) { fullscreenId = it }
+    if (viewModel.groupEditOpen) GroupEditDialog(viewModel)
+}
+
+/** F17: sabitlenmiş mesaj şeridi. Sabitleme ODAYA ait → herkes aynısını görür. */
+@Composable
+private fun PinnedBanner(content: String?, canUnpin: Boolean, onClick: () -> Unit, onUnpin: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Brand.copy(alpha = 0.10f))
+            .clickable { onClick() }
+            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.PushPin, contentDescription = null, tint = Brand, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.size(8.dp))
+        Text(
+            content?.ifBlank { "Sabitlenmiş mesaj" } ?: "Sabitlenmiş mesaj",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (canUnpin) {
+            IconButton(onClick = onUnpin, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Filled.Close, contentDescription = "Sabitlemeyi kaldır",
+                     tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+/**
+ * F12: sohbet içi arama çubuğu + sonuç listesi.
+ *
+ * Arama SUNUCUDA yapılıyor (trigram index) — sohbet listesindeki eski arama mobilde süzüyordu
+ * ama o yalnız YÜKLÜ son mesaja bakabiliyordu; geçmişte arama ancak sunucuda mümkün.
+ */
+@Composable
+private fun ChatSearchBar(viewModel: MessagesViewModel) {
+    val toplam = viewModel.searchMatchCount
+    val yeterliSorgu = viewModel.searchQuery.trim().length >= 2
+
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            value = viewModel.searchQuery,
+            onValueChange = viewModel::onSearchQueryChange,
+            placeholder = { Text("Mesajlarda ara…") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                IconButton(onClick = viewModel::closeSearch) {
+                    Icon(Icons.Filled.Close, contentDescription = "Aramayı kapat")
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.size(6.dp))
+
+        // Sayaç + ↑/↓ — WhatsApp'ta arama SONUÇ LİSTESİ değil, sohbetin içinde gezinmedir.
+        // "n / toplam" ve iki ok: ↑ geçmişe, ↓ bugüne. Uçlarda ok pasifleşir (başa sarmaz).
+        when {
+            viewModel.searchBusy ->
+                CircularProgressIndicator(color = Brand, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+
+            yeterliSorgu && toplam == 0 ->
+                Text("0", style = MaterialTheme.typography.labelMedium,
+                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            toplam > 0 -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${viewModel.searchIndex + 1}/$toplam",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Brand,
+                )
+                // ↑ = daha eski (index artar) — en eskideyken pasif.
+                IconButton(
+                    onClick = viewModel::previousMatch,
+                    enabled = viewModel.searchIndex < toplam - 1,
+                    modifier = Modifier.size(34.dp),
+                ) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Önceki eşleşme") }
+                // ↓ = daha yeni (index azalır) — en yenideyken pasif.
+                IconButton(
+                    onClick = viewModel::nextMatch,
+                    enabled = viewModel.searchIndex > 0,
+                    modifier = Modifier.size(34.dp),
+                ) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Sonraki eşleşme") }
+            }
+        }
+    }
+}
+
+/** F20: "@" yazılınca çıkan üye önerileri. Liste ODANIN ÜYELERİNDEN (rehberin tamamı değil). */
+@Composable
+private fun MentionSuggestions(viewModel: MessagesViewModel) {
+    val adaylar = viewModel.mentionCandidates
+    if (adaylar.isEmpty()) return
+    LazyColumn(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(max = 180.dp)
+            .padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        items(adaylar, key = { it.userId }) { uye ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { viewModel.pickMention(uye) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(uye.avatarMediaId, uye.fullName ?: "?", size = 28.dp)
+                Spacer(Modifier.size(10.dp))
+                Text(uye.fullName ?: "", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+/** F18: sohbette paylaşılan medya — ızgara görünüm (ayrı uç değil, mesaj listesinin süzülmüşü). */
+@Composable
+private fun MediaGalleryDialog(viewModel: MessagesViewModel, onImageClick: (String) -> Unit) {
+    Dialog(onDismissRequest = viewModel::closeGallery, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Paylaşılan medya", fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                     modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onBackground)
+                IconButton(onClick = viewModel::closeGallery) {
+                    Icon(Icons.Filled.Close, contentDescription = "Kapat")
+                }
+            }
+            when {
+                viewModel.galleryLoading ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Brand)
+                    }
+                viewModel.galleryItems.isEmpty() ->
+                    CenterIconText(Icons.Filled.PhotoLibrary, "Bu sohbette paylaşılan medya yok.")
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    contentPadding = PaddingValues(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(viewModel.galleryItems, key = { it.id }) { m ->
+                        val mediaId = m.mediaId ?: return@items
+                        Box(
+                            Modifier
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable {
+                                    // Yalnız fotoğraf tam ekran açılır; diğer türlerde ızgarada
+                                    // tür ikonu gösterilip dokunuş yok sayılır (oynatma sohbette).
+                                    if (m.mediaKind == "image") { viewModel.closeGallery(); onImageClick(mediaId) }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (m.mediaKind == "image") {
+                                AsyncImage(
+                                    model = NetworkModule.mediaRawUrl(mediaId),
+                                    contentDescription = "Fotoğraf",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Icon(kindIcon(m.mediaKind ?: "file"), contentDescription = null,
+                                     tint = Brand, modifier = Modifier.size(28.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** F13: grup adı + fotoğrafı düzenleme (yalnız grup yöneticisi). */
+@Composable
+private fun GroupEditDialog(viewModel: MessagesViewModel) {
+    val room = viewModel.selectedRoom ?: return
+    var ad by remember { mutableStateOf(room.name) }
+    val fotoSecici = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) viewModel.changeGroupPhoto(uri)
+    }
+
+    AlertDialog(
+        onDismissRequest = viewModel::closeGroupEdit,
+        title = { Text("Grubu düzenle") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Box(contentAlignment = Alignment.Center) {
+                    Avatar(room.avatarMediaId, room.name, size = 84.dp)
+                    if (viewModel.groupBusy) {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp,
+                                                  modifier = Modifier.size(28.dp))
+                    }
+                }
+                Spacer(Modifier.size(8.dp))
+                Row {
+                    TextButton(onClick = {
+                        fotoSecici.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }) { Text("Fotoğraf seç") }
+                    if (room.avatarMediaId != null) {
+                        TextButton(onClick = viewModel::removeGroupPhoto) {
+                            Text("Kaldır", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+                Spacer(Modifier.size(8.dp))
+                OutlinedTextField(
+                    value = ad,
+                    onValueChange = { ad = it },
+                    label = { Text("Grup adı") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { viewModel.renameGroup(ad); viewModel.closeGroupEdit() },
+                enabled = ad.isNotBlank() && !viewModel.groupBusy,
+            ) { Text("Kaydet") }
+        },
+        dismissButton = { TextButton(onClick = viewModel::closeGroupEdit) { Text("Kapat") } },
+    )
+}
+
+/** F22: "en son ne zaman görüldü" → "bugün 14:32'de görüldü" / "11.08'de görüldü". */
+private fun sonGorulmeMetni(iso: String): String {
+    if (iso.length < 16) return "çevrimdışı"
+    val tarih = iso.substring(0, 10)
+    val saat = iso.substring(11, 16)
+    val bugun = java.time.LocalDate.now().toString()
+    return if (tarih == bugun) "bugün $saat'de görüldü"
+           else "${tarih.substring(8, 10)}.${tarih.substring(5, 7)}'de görüldü"
 }
 
 // Ataç menüsü — 5 medya kaynağı. Seçim önizleme açar (hemen göndermez).
@@ -708,71 +1186,232 @@ private fun FullscreenPlayerDialog(viewModel: MessagesViewModel, mediaId: String
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
+    viewModel: MessagesViewModel,
     message: MessageDto,
     isMine: Boolean,
     downloading: Boolean,
     showSender: Boolean = false,          // ders/grup odasında başkasının mesajında gönderen adı
+    showAvatar: Boolean = false,          // F13: grup/ders odasında baloncuk yanında gönderen avatarı
+    avatarMediaId: String? = null,
+    vurgulu: Boolean = false,             // aramadan/alıntıdan zıplandı → kısa süre vurgulanır
     onSenderClick: () -> Unit = {},
     onImageClick: (String) -> Unit,
     onPlayClick: (String) -> Unit,
     onFileClick: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 300.dp)
-                .background(
-                    if (isMine) Brand else MaterialTheme.colorScheme.surfaceVariant,
-                    RoundedCornerShape(16.dp),
-                )
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-        ) {
-            // Gönderen adı (yalnız ders/grup odasında, başkasının baloncuğunda) — dokun → kişi kartı.
-            if (showSender && !message.senderName.isNullOrBlank()) {
-                Text(
-                    message.senderName,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Brand,
-                    modifier = Modifier.padding(bottom = 2.dp).clickable { onSenderClick() },
-                )
-            }
-            // Medya türüne göre: foto (tam ekran), video/ses (oynatıcı), belge (indir+aç).
-            val mediaId = message.mediaId
-            if (mediaId != null) {
-                when (message.mediaKind) {
-                    "image" -> AsyncImage(
-                        model = NetworkModule.mediaRawUrl(mediaId),
-                        contentDescription = "Fotoğraf",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .padding(bottom = if (!message.content.isNullOrBlank()) 6.dp else 2.dp)
-                            .size(220.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onImageClick(mediaId) },
-                    )
-                    "video" -> VideoBubble { onPlayClick(mediaId) }
-                    "audio" -> AudioBubble(isMine) { onPlayClick(mediaId) }
-                    else -> FileBubble(isMine, downloading) { onFileClick() }
+    // F10: sağa kaydır → yanıtla (WhatsApp jesti). Parmak kalkınca eşiği geçtiyse tetiklenir.
+    var suruklemeX by remember(message.id) { mutableStateOf(0f) }
+    val esik = 120f
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .pointerInput(message.id) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        if (suruklemeX > esik && !message.isDeleted) viewModel.startReply(message)
+                        suruklemeX = 0f
+                    },
+                    onDragCancel = { suruklemeX = 0f },
+                ) { _, delta ->
+                    // Yalnız SAĞA kaydırma sayılır; sol tarafa esneme yok (liste kaydırmasıyla
+                    // karışmasın diye üst sınır da var).
+                    suruklemeX = (suruklemeX + delta).coerceIn(0f, esik * 1.4f)
                 }
             }
-            // Metin (varsa; medya-only mesajda null olabilir).
-            if (!message.content.isNullOrBlank()) {
-                Text(
-                    message.content,
-                    color = if (isMine) Color.White else MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
+            .graphicsLayer { translationX = suruklemeX },
+        horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        // Grup/ders odasında başkasının baloncuğunun SOLUNDA gönderen avatarı (WhatsApp deseni).
+        if (showAvatar) {
+            Avatar(avatarMediaId, message.senderName ?: "?", size = 28.dp,
+                   modifier = Modifier.padding(end = 6.dp).clickable { onSenderClick() })
+        }
+        // Baloncuk + tepki çipleri tek sütunda: çipler baloncuğun DIŞINDA, ALTINDA durur
+        // (WhatsApp'ta da öyle — baloncuğun içine girseler metinle karışır ve baloncuğu şişirirler).
+        Column(horizontalAlignment = if (isMine) Alignment.End else Alignment.Start) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 300.dp)
+                    // clip ÖNCE: uzun-bas dalgası (ripple) baloncuğun yuvarlak köşelerine kırpılsın,
+                    // köşelerden taşmasın.
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        when {
+                            vurgulu -> Brand.copy(alpha = 0.45f)   // zıplanan mesaj kısa süre parlar
+                            isMine -> Brand
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        }
+                    )
+                    // Uzun bas → eylem sayfası (yanıtla/tepki/kopyala/ilet/sabitle/sil).
+                    // Silinmiş mesajda VM zaten açmıyor.
+                    .combinedClickable(onLongClick = { viewModel.openActions(message) }, onClick = {})
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                // F14: "herkesten silin"miş mesaj — satır DURUR (alıntı zinciri kopmasın), içeriği yok.
+                if (message.isDeleted) {
+                    Text(
+                        "Bu mesaj silindi",
+                        color = (if (isMine) Color.White else MaterialTheme.colorScheme.onSurface).copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontStyle = FontStyle.Italic,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    BaloncukAltSatiri(viewModel, message, isMine)
+                    return@Column
+                }
+
+                // Gönderen adı (yalnız ders/grup odasında, başkasının baloncuğunda) — dokun → kişi kartı.
+                if (showSender && !message.senderName.isNullOrBlank()) {
+                    Text(
+                        message.senderName,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Brand,
+                        modifier = Modifier.padding(bottom = 2.dp).clickable { onSenderClick() },
+                    )
+                }
+
+                // F10: alıntı şeridi — dokun → yanıtlanan mesaja zıpla.
+                QuotedPreview(message, isMine) { viewModel.jumpToMessage(message.replyToId) }
+
+                // Medya türüne göre: foto (tam ekran), video (oynatıcı), ses (baloncuk içi), belge (indir+aç).
+                val mediaId = message.mediaId
+                if (mediaId != null) {
+                    when (message.mediaKind) {
+                        "image" -> AsyncImage(
+                            model = NetworkModule.mediaRawUrl(mediaId),
+                            contentDescription = "Fotoğraf",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .padding(bottom = if (!message.content.isNullOrBlank()) 6.dp else 2.dp)
+                                .size(220.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                // Görselin kendi combinedClickable'ı: yoksa uzun bas jesti burada
+                                // yutulur ve fotoğrafa uzun basınca eylem sayfası açılmazdı.
+                                .combinedClickable(
+                                    onClick = { onImageClick(mediaId) },
+                                    onLongClick = { viewModel.openActions(message) },
+                                ),
+                        )
+                        "video" -> VideoBubble { onPlayClick(mediaId) }
+                        // F19: ses artık baloncuğun İÇİNDE çalıyor (eskiden tam ekran siyah oynatıcıdaydı).
+                        "audio" -> InlineAudioBubble(viewModel, mediaId, isMine)
+                        else -> FileBubble(isMine, downloading) { onFileClick() }
+                    }
+                }
+
+                // Metin (varsa; medya-only mesajda null olabilir). @bahsetmeler vurgulanır (F20).
+                if (!message.content.isNullOrBlank()) {
+                    Text(
+                        bahsetmeliMetin(message, viewModel, isMine),
+                        color = if (isMine) Color.White else MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+
+                BaloncukAltSatiri(viewModel, message, isMine)
             }
-            Text(
-                hhmm(message.createdAt),
-                color = if (isMine) Color.White.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 10.sp,
-                modifier = Modifier.align(Alignment.End).padding(horizontal = 4.dp),
-            )
+
+            // F11: tepki çipleri baloncuğun ALTINDA. Negatif offset ile üstteki baloncuğa hafifçe
+            // biniyor (WhatsApp görünümü); çipe dokunmak kendi tepkini koyar/kaldırır.
+            ReactionChips(message.reactions.orEmpty()) { emoji ->
+                viewModel.toggleReaction(message.id, emoji)
+            }
+        }
+    }
+}
+
+/**
+ * Baloncuğun alt satırı: saat + (kendi mesajımda) okundu tiki (F15).
+ *
+ * ColumnScope uzantısı olması ŞART: `fillMaxWidth()` kullanılsaydı baloncuk kısa bir mesajda
+ * bile widthIn'in üst sınırına (300dp) yayılırdı. `align(End)` genişliği zorlamadan sağa yaslar.
+ */
+@Composable
+private fun ColumnScope.BaloncukAltSatiri(viewModel: MessagesViewModel, message: MessageDto, isMine: Boolean) {
+    val renk = if (isMine) Color.White.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.align(Alignment.End).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(hhmm(message.createdAt), color = renk, fontSize = 10.sp)
+        // Okundu bilgisi YALNIZ kendi mesajlarımda anlamlı. DM'de çift tik, grupta "okuyan sayısı" —
+        // ikisi de room_members.last_read_at'ten TÜRETİLİYOR (mesaj başına okundu satırı yok).
+        if (isMine && !message.isDeleted) {
+            val odaTipi = viewModel.selectedRoom?.type
+            Spacer(Modifier.size(4.dp))
+            if (odaTipi == "dm") {
+                val okundu = viewModel.isReadByPeer(message)
+                Icon(
+                    if (okundu) Icons.Filled.DoneAll else Icons.Filled.Done,
+                    contentDescription = if (okundu) "Okundu" else "Gönderildi",
+                    tint = if (okundu) Color(0xFF7DD3FC) else renk,   // okunduğunda mavi (WhatsApp)
+                    modifier = Modifier.size(14.dp),
+                )
+            } else {
+                val sayi = viewModel.readCount(message)
+                if (sayi > 0) {
+                    Icon(Icons.Filled.DoneAll, contentDescription = "Okuyan", tint = Color(0xFF7DD3FC),
+                         modifier = Modifier.size(14.dp))
+                    Text(" $sayi", color = renk, fontSize = 10.sp)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Mesaj metnindeki "@Ad Soyad" parçalarını vurgular (F20).
+ *
+ * Ayrıştırma İSMİ ARAYARAK yapılıyor, "@"den sonrasını tahmin ederek değil: adlar boşluk
+ * içerdiği için "@Ali Veli"nin nerede bittiği metne bakarak bilinemez. Kimin anıldığını
+ * zaten sunucu söylüyor (mention_ids) → o kişilerin adları metinde aranıyor.
+ */
+@Composable
+private fun bahsetmeliMetin(message: MessageDto, viewModel: MessagesViewModel, isMine: Boolean): AnnotatedString {
+    val metin = message.content.orEmpty()
+    val anilanIdler = message.mentionIds.orEmpty()
+    // Arama açıkken eşleşen metin SARI zeminle vurgulanır (WhatsApp deseni).
+    val aranan = if (viewModel.searchOpen) viewModel.searchQuery.trim() else ""
+
+    if (anilanIdler.isEmpty() && aranan.length < 2) return AnnotatedString(metin)
+
+    val adlar = viewModel.members
+        .filter { it.userId in anilanIdler }
+        .mapNotNull { it.fullName }
+        .map { "@$it" }
+
+    val vurguRengi = if (isMine) Color(0xFFD8D2FF) else Brand
+    return buildAnnotatedString {
+        append(metin)
+        // 1) @bahsetmeler — marka rengi + kalın
+        adlar.forEach { etiket ->
+            var i = metin.indexOf(etiket)
+            while (i >= 0) {
+                addStyle(SpanStyle(color = vurguRengi, fontWeight = FontWeight.SemiBold),
+                         i, i + etiket.length)
+                i = metin.indexOf(etiket, i + etiket.length)
+            }
+        }
+        // 2) Arama eşleşmesi — sarı zemin, koyu yazı. Bahsetmeden SONRA uygulanıyor ki
+        //    ikisi çakışınca arama vurgusu üstte kalsın (kullanıcı o an onu arıyor).
+        //    Büyük/küçük harf duyarsız: sunucu da ILIKE ile eşleştiriyor.
+        if (aranan.length >= 2) {
+            var i = metin.indexOf(aranan, ignoreCase = true)
+            while (i >= 0) {
+                addStyle(
+                    SpanStyle(background = Color(0xFFFFE066), color = Color(0xFF1A1A1A),
+                              fontWeight = FontWeight.SemiBold),
+                    i, i + aranan.length,
+                )
+                i = metin.indexOf(aranan, i + aranan.length, ignoreCase = true)
+            }
         }
     }
 }
@@ -791,16 +1430,79 @@ private fun VideoBubble(onClick: () -> Unit) {
     ) { Icon(Icons.Filled.PlayCircle, contentDescription = "Videoyu oynat", tint = Color.White, modifier = Modifier.size(52.dp)) }
 }
 
-// Ses baloncuğu — oynat ikonu + etiket; dokununca oynatıcı.
+/**
+ * Sesli mesaj — baloncuğun İÇİNDE oynar (F19). Eskiden tam ekran siyah oynatıcı açılıyordu;
+ * WhatsApp'ta ses sohbetin akışını bozmadan yerinde çalar.
+ *
+ * Oynatıcı TEMBEL kurulur: her ses baloncuğu için peşinen ExoPlayer açsaydık, 20 sesli mesajlık
+ * bir sohbette 20 oynatıcı + 20 soket açılırdı. İlk dokunuşta kurulur, baloncuk ekrandan
+ * çıkınca (DisposableEffect) bırakılır.
+ */
 @Composable
-private fun AudioBubble(isMine: Boolean, onClick: () -> Unit) {
+private fun InlineAudioBubble(viewModel: MessagesViewModel, mediaId: String, isMine: Boolean) {
+    var player by remember(mediaId) { mutableStateOf<ExoPlayer?>(null) }
+    var playing by remember(mediaId) { mutableStateOf(false) }
+    var oran by remember(mediaId) { mutableStateOf(0f) }
+    var konum by remember(mediaId) { mutableStateOf(0L) }
+
+    DisposableEffect(mediaId) { onDispose { player?.release() } }
+
+    // İlerleme çubuğu: oynarken 200 ms'de bir tazelenir. Sadece oynarken dönüyor →
+    // duran baloncuk CPU harcamaz.
+    LaunchedEffect(player, playing) {
+        val p = player ?: return@LaunchedEffect
+        while (playing) {
+            konum = p.currentPosition
+            val toplam = p.duration
+            oran = if (toplam > 0) (konum.toFloat() / toplam).coerceIn(0f, 1f) else 0f
+            if (p.playbackState == Player.STATE_ENDED) {
+                playing = false; oran = 1f
+                p.seekTo(0); p.pause()          // baştan dinlenebilsin
+            }
+            delay(200)
+        }
+    }
+
+    val renk = if (isMine) Color.White else Brand
     Row(
-        Modifier.clickable { onClick() }.padding(horizontal = 4.dp, vertical = 4.dp),
+        Modifier.padding(horizontal = 4.dp, vertical = 4.dp).widthIn(min = 180.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.PlayArrow, contentDescription = "Sesi oynat", tint = if (isMine) Color.White else Brand)
+        IconButton(
+            onClick = {
+                val mevcut = player
+                if (mevcut == null) {
+                    player = viewModel.createPlayer(mediaId)   // createPlayer playWhenReady=true
+                    playing = true
+                } else if (mevcut.isPlaying) {
+                    mevcut.pause(); playing = false
+                } else {
+                    mevcut.play(); playing = true
+                }
+            },
+            modifier = Modifier.size(32.dp),
+        ) {
+            Icon(
+                if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = if (playing) "Duraklat" else "Sesi oynat",
+                tint = renk,
+            )
+        }
         Spacer(Modifier.size(6.dp))
-        Text("Ses kaydı", color = if (isMine) Color.White else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.weight(1f)) {
+            LinearProgressIndicator(
+                progress = { oran },
+                color = renk,
+                trackColor = renk.copy(alpha = 0.25f),
+                modifier = Modifier.fillMaxWidth().height(3.dp),
+            )
+            Spacer(Modifier.size(3.dp))
+            Text(
+                if (konum > 0) formatSeconds((konum / 1000).toInt()) else "Sesli mesaj",
+                color = if (isMine) Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 10.sp,
+            )
+        }
     }
 }
 

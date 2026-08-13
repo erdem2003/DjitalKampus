@@ -267,6 +267,16 @@ private fun UyeSatiri(
                 "student" -> Text("Öğrenci", style = MaterialTheme.typography.bodySmall,
                                   color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            // F15: bu üye sohbeti en son ne zaman okudu. Baloncuktaki çift tik de AYNI
+            // kolondan türetiliyor (room_members.last_read_at) — burada ham hâliyle görünür.
+            // Çevrimiçi olanda gösterilmez: zaten "şu an bakıyor" bilgisi daha taze.
+            if (!benMiyim && !online) {
+                Text(
+                    member.lastReadAt?.let { "Son okuma: " + okumaZamani(it) } ?: "Henüz açmadı",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (silinebilir) {
             IconButton(onClick = onRemove) {
@@ -275,6 +285,15 @@ private fun UyeSatiri(
             }
         }
     }
+}
+
+/** ISO zaman → "bugün 14:32" / "11.08 14:32". Ekstra bağımlılık yok (sohbet listesindeki desen). */
+private fun okumaZamani(iso: String): String {
+    if (iso.length < 16) return "-"
+    val tarih = iso.substring(0, 10)
+    val saat = iso.substring(11, 16)
+    return if (tarih == java.time.LocalDate.now().toString()) "bugün $saat"
+           else "${tarih.substring(8, 10)}.${tarih.substring(5, 7)} $saat"
 }
 
 /** Üye ekleme penceresi — rehberde olup grupta OLMAYAN kişiler (çoklu seçim). */

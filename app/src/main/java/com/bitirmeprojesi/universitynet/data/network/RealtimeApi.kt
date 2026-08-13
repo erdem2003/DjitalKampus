@@ -17,4 +17,17 @@ interface RealtimeApi {
         @Header("Authorization") bearer: String,
         @Query("user_ids") userIds: String,
     ): Map<String, Boolean>
+
+    /**
+     * En son ne zaman çevrimiçiydi? → {"<id>": "2026-08-12T..."} (hiç bağlanmamışsa null).
+     *
+     * Presence'tan AYRI uç olması bilinçli: /presence'ın yanıt biçimi (id → bool) mobilin
+     * mevcut sürümünde kullanılıyor; oraya alan eklenseydi yanıt sözleşmesi kırılır, eski
+     * uygulama sürümleri çevrimiçi bilgisini okuyamaz hâle gelirdi.
+     */
+    @GET("realtime/last-seen")
+    suspend fun lastSeen(
+        @Header("Authorization") bearer: String,
+        @Query("user_ids") userIds: String,
+    ): Map<String, String?>
 }
