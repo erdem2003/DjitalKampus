@@ -3,14 +3,20 @@ package com.bitirmeprojesi.universitynet.data.push
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * FCM giriş noktası. @AndroidEntryPoint → Hilt Service'e inject eder (PushRegistrar).
+ * FCM giriş noktası. @AndroidEntryPoint → Hilt Service'e inject eder.
  *
  * onNewToken: token yenilenince (kurulum/rotation) → girişliyse backend'e kaydet.
- * onMessageReceived: backend DATA-ONLY gönderir (KVKK: içerik yok, yalnız {type,item_id,sync}) →
- *   genel bir yerel bildirim göster; asıl içerik uygulama-içi zil listesinde.
+ * onMessageReceived: backend DATA-ONLY gönderir (KVKK: içerik yok, yalnız `{type, room_id/item_id}`).
+ *   İçeriği KENDİ gateway'imizden çekip zengin bildirim çiziyoruz ("Ahmet: yarın sınav var mı?").
+ *   Böylece kullanıcı WhatsApp'taki deneyimi alır ama mesaj metni Google'a hiç uğramaz.
+ *   Çekilemezse (ağ yok / oturum bayat) genel metne düşülür → bildirim yine görünür.
  */
 @AndroidEntryPoint
 class UniNetMessagingService : FirebaseMessagingService() {
@@ -18,21 +24,25 @@ class UniNetMessagingService : FirebaseMessagingService() {
     @Inject
     lateinit var pushRegistrar: PushRegistrar
 
+    @Inject
+    lateinit var contentFetcher: PushContentFetcher
+
+    // Service'in kendi ömrü kısa; SupervisorJob → bir çekim hata verse diğerini düşürmesin.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onNewToken(token: String) {
         pushRegistrar.register()   // girişliyse backend'e kaydeder; değilse no-op
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        val title = titleForType(message.data["type"])
-        PushNotifications.show(this, title, "Görüntülemek için dokunun")
-    }
-
-    /** Olay türü → GENEL başlık (tür kategoriktir, kişisel veri değil → gösterilebilir). */
-    private fun titleForType(type: String?): String = when (type) {
-        "feed.published" -> "Yeni içerik paylaşıldı"
-        "message.sent" -> "Yeni mesaj"
-        "assignment.created" -> "Yeni ödev"
-        "attendance.opened" -> "Yoklama başladı"
-        else -> "Yeni bildirim"
+        val data = message.data
+        scope.launch {
+            val icerik = runCatching { contentFetcher.coz(data) }.getOrNull()
+                ?: PushIcerik("Yeni bildirim", "Görüntülemek için dokunun")
+            // Aynı sohbetten gelen art arda mesajlar tek bildirimde toplansın (yığılmasın).
+            // Mesaj dışındaki türlerde gruplama türe göre: 3 duyuru = 3 ayrı satır olmasın.
+            val grup = data["room_id"] ?: data["type"]
+            PushNotifications.show(this@UniNetMessagingService, icerik.title, icerik.body, grup)
+        }
     }
 }

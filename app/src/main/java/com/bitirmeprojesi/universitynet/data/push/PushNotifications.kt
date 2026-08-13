@@ -28,10 +28,18 @@ object PushNotifications {
     }
 
     /**
-     * Yerel bildirim göster. KVKK: metin GENEL (kişisel veri yok); dokununca uygulama açılır,
-     * içeriği kullanıcı zil listesinde görür. POST_NOTIFICATIONS yoksa sessizce gösterilmez.
+     * Yerel bildirim göster.
+     *
+     * KVKK notu: metin FCM'den GELMEZ — `PushContentFetcher` içeriği kendi gateway'imizden çeker,
+     * burada yalnız çizilir. Yani kişisel veri Google sunucularına hiç uğramadan ekrana gelir.
+     *
+     * [grupAnahtari]: aynı anahtarla gelen bildirim öncekini DEĞİŞTİRİR (yeni satır açmaz).
+     * Mesajda oda id'si veriliyor → bir sohbetten 10 mesaj gelince bildirim çekmecesi 10 satırla
+     * dolmaz, tek satır güncellenir (WhatsApp davranışı). null → her seferinde yeni bildirim.
+     *
+     * POST_NOTIFICATIONS yoksa sessizce gösterilmez.
      */
-    fun show(context: Context, title: String, body: String) {
+    fun show(context: Context, title: String, body: String, grupAnahtari: String? = null) {
         // Android 13+ POST_NOTIFICATIONS izni yoksa gösterme. Bu erken-çıkış aynı zamanda
         // lint "MissingPermission" uyarısını da giderir (notify @RequiresPermission ile işaretli).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -50,11 +58,15 @@ object PushNotifications {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
+            // Uzun mesaj tek satırda "..." ile kesilirdi; genişletilince tamamı okunsun.
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setContentIntent(pending)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
+        // Aynı sohbetin bildirimi aynı id'yi alsın → üst üste yığılmaz, yerine geçer.
+        val id = grupAnahtari?.hashCode() ?: System.currentTimeMillis().toInt()
         // notify() izin yoksa (API 33+ POST_NOTIFICATIONS reddedildi) sessizce yok sayar.
-        NotificationManagerCompat.from(context).notify(System.currentTimeMillis().toInt(), notification)
+        NotificationManagerCompat.from(context).notify(id, notification)
     }
 }
