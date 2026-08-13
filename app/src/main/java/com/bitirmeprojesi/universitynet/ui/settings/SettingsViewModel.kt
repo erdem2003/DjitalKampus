@@ -11,6 +11,7 @@ import com.bitirmeprojesi.universitynet.data.repository.AcademicRepository
 import com.bitirmeprojesi.universitynet.data.repository.MediaScope
 import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
 import com.bitirmeprojesi.universitynet.data.repository.MediaRepository
+import com.bitirmeprojesi.universitynet.data.socket.AppSocketManager
 import com.bitirmeprojesi.universitynet.util.downsizeImageToJpeg
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -33,6 +34,7 @@ class SettingsViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val media: MediaRepository,
     private val academic: AcademicRepository,   // öğretmen profili (ofis saati / özgeçmiş)
+    private val socket: AppSocketManager,       // çıkışta soketi açıkça kapatmak için
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
@@ -136,6 +138,8 @@ class SettingsViewModel @Inject constructor(
 
     fun logout(onDone: () -> Unit) {
         viewModelScope.launch {
+            socket.disconnect()   // token silinmeden ÖNCE kapat: açık kalırsa sunucu bizi
+                                  // çevrimiçi sanmaya devam eder ve push'lar bastırılır
             auth.logout()
             onDone()
         }

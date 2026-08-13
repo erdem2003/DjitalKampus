@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bitirmeprojesi.universitynet.data.repository.AcademicRepository
 import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
+import com.bitirmeprojesi.universitynet.data.socket.AppSocketManager
 import com.bitirmeprojesi.universitynet.domain.model.AdminStats
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
@@ -22,6 +23,7 @@ import javax.inject.Inject
 class AdminHomeViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val academicRepository: AcademicRepository,
+    private val socket: AppSocketManager,   // çıkışta soketi açıkça kapatmak için
 ) : ViewModel() {
 
     // Selamlama için yereldeki ad (boşsa ekran "Yönetici"ye düşer). Değişmez → val.
@@ -52,6 +54,7 @@ class AdminHomeViewModel @Inject constructor(
 
     fun logout(onDone: () -> Unit) {
         viewModelScope.launch {
+            socket.disconnect()       // açık soket = sunucuda "çevrimiçi" = push bastırılır
             authRepository.logout()   // best-effort sunucu iptali + kesin yerel temizlik
             onDone()
         }

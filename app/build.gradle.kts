@@ -48,6 +48,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)   // viewModel() + viewModelScope + factory
     implementation(libs.androidx.lifecycle.runtime.compose)     // collectAsStateWithLifecycle()
+    implementation(libs.androidx.lifecycle.process)             // ProcessLifecycleOwner → arka plana geçince WS kapansın
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)

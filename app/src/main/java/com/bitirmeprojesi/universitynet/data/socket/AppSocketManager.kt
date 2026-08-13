@@ -2,6 +2,8 @@ package com.bitirmeprojesi.universitynet.data.socket
 
 import com.bitirmeprojesi.universitynet.data.network.dto.FeedItemDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
+import com.bitirmeprojesi.universitynet.data.network.dto.ReactionDto
+import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
 import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
 import com.bitirmeprojesi.universitynet.di.NetworkModule
 import com.google.gson.Gson
@@ -27,6 +29,9 @@ import javax.inject.Singleton
  * Gönderme YOK (o REST); burası yalnız canlı ALMA: `message.created` → `incoming` SharedFlow.
  *
  * Bağlanış: kabuk (öğrenci/öğretmen home) açılınca connect(); çıkışta disconnect(). Admin kullanmaz.
+ * EK (bildirim düzeltmesi): soketin ömrü artık asıl olarak UYGULAMANIN ön planda olmasına bağlı —
+ * UniversityNetApp, ProcessLifecycleOwner ile ON_START'ta connect / ON_STOP'ta disconnect eder.
+ * Sebebi: açık soket = sunucuda "çevrimiçi" = push bastırılır (bkz. UniversityNetApp).
  * Adres: NetworkModule.BASE_URL (http→ws) + "realtime/ws?token=<access>" (gateway ?token'ı taşır).
  * realtime bağlanışta kullanıcının odalarını messaging'den çeker → istemci ayrıca abone olmaz.
  */
@@ -57,9 +62,27 @@ class AppSocketManager @Inject constructor(
     private val _typing = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 64)
     val typing: SharedFlow<Pair<String, String>> = _typing.asSharedFlow()
 
-    /** Taze token al → WS aç. Zaten aktifse hiçbir şey yapmaz. */
+    // F14: mesaj "herkesten silindi" → (room_id, message_id). Baloncuk yerinde kalır,
+    // içeriği "Bu mesaj silindi" ile değişir (satır durmalı, alıntı zinciri kopmasın).
+    private val _deleted = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 32)
+    val deleted: SharedFlow<Pair<String, String>> = _deleted.asSharedFlow()
+
+    // F11: tepki değişti → (message_id, güncel özet). Yayındaki özette `mine` YOKTUR
+    // (tepkiyi verene göre hesaplanmıştı; başkasının soketinde yanlış olurdu) → istemci
+    // yalnız emoji+sayıyı günceller, kendi `mine` durumunu korur.
+    private val _reactions = MutableSharedFlow<Pair<String, List<ReactionDto>>>(extraBufferCapacity = 32)
+    val reactions: SharedFlow<Pair<String, List<ReactionDto>>> = _reactions.asSharedFlow()
+
+    // F13: grup adı/fotoğrafı değişti → güncel oda. Diğer üyelerin başlığı anında güncellensin.
+    private val _roomUpdated = MutableSharedFlow<RoomDto>(extraBufferCapacity = 16)
+    val roomUpdated: SharedFlow<RoomDto> = _roomUpdated.asSharedFlow()
+
+    /** Taze token al → WS aç. Zaten aktifse hiçbir şey yapmaz.
+     *  Girişli değilken (login ekranı) hiç denemez — yoksa her ön plana gelişte boşuna
+     *  refresh çağrısı giderdi. */
     fun connect() {
         if (active) return
+        if (!auth.isLoggedIn()) return
         active = true
         scope.launch {
             val token = runCatching { auth.freshBearer() }.getOrNull()
@@ -75,7 +98,12 @@ class AppSocketManager @Inject constructor(
                 .pingInterval(20, TimeUnit.SECONDS)
                 .build()
 
-            webSocket = wsClient.newWebSocket(Request.Builder().url(wsUrl).build(), listener)
+            val ws = wsClient.newWebSocket(Request.Builder().url(wsUrl).build(), listener)
+            // Token alınırken (ağ işi) arka plana geçilmiş olabilir → disconnect() bizden ÖNCE
+            // koştuysa bu soket kimsenin tutmadığı, kapanmayan bir soket olarak kalırdı ve
+            // kullanıcı sonsuza dek "çevrimiçi" görünüp hiç push alamazdı.
+            if (!active) { ws.close(1000, "bye"); return@launch }
+            webSocket = ws
         }
     }
 
@@ -85,9 +113,11 @@ class AppSocketManager @Inject constructor(
         webSocket?.send("""{"type":"typing","room_id":"$roomId"}""")
     }
 
+    /** Soketi kapat. Çıkışta VE uygulama arka plana geçince çağrılır (UniversityNetApp) —
+     *  açık kalırsa sunucu bizi "çevrimiçi" sayıp push'u bastırır. */
     fun disconnect() {
         active = false
-        webSocket?.close(1000, "logout")
+        webSocket?.close(1000, "bye")
         webSocket = null
     }
 
@@ -105,6 +135,26 @@ class AppSocketManager @Inject constructor(
                     "typing" -> env.data?.let {
                         val o = it.asJsonObject
                         _typing.tryEmit(o["room_id"].asString to o["user_id"].asString)
+                    }
+                    // Aşağıdaki üçü messaging'in YENİ `_event` türleri. realtime-gateway'e
+                    // hiç dokunulmadı: rt:room:* kanalı zarfı olduğu gibi aktarıyor.
+                    "message.deleted" -> env.data?.let {
+                        val o = it.asJsonObject
+                        _deleted.tryEmit(o["room_id"].asString to o["message_id"].asString)
+                    }
+                    "reaction.updated" -> env.data?.let {
+                        val o = it.asJsonObject
+                        // DİZİ sınıfıyla çözülüyor, TypeToken'la değil: `fromJson(json, Type)`
+                        // jenerik (<T> T fromJson) ve `Type` derleyiciye tip bilgisi TAŞIMAZ →
+                        // Kotlin T'yi çıkaramaz ("not enough information to infer T").
+                        // `Array<ReactionDto>::class.java` gerçek bir Class<Array<ReactionDto>>
+                        // olduğu için T kendiliğinden belli olur.
+                        val liste = gson.fromJson(o["reactions"], Array<ReactionDto>::class.java)
+                            ?.toList().orEmpty()
+                        _reactions.tryEmit(o["message_id"].asString to liste)
+                    }
+                    "room.updated" -> env.data?.let {
+                        _roomUpdated.tryEmit(gson.fromJson(it, RoomDto::class.java))
                     }
                 }
             }
