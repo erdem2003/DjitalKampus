@@ -40,10 +40,16 @@ annotation class MediaAuthClient
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
 
-    // api-gateway = TEK giriş kapısı (REST + WS). Fiziksel telefon → PC'nin LAN IP'si:8000.
+    // api-gateway = TEK giriş kapısı (REST + WS).
     // Yollar servis prefix'iyle: identity/... , academic/... , messaging/... (gateway yönlendirir).
     // public: WebSocket adresi (AppSocketManager) da bundan türer → tek kaynak, tek yerde düzenlenir.
-    const val BASE_URL = "http://192.168.1.22:8000/"
+    //
+    // 2026-08-13: LAN IP yerine GKE'deki gerçek alan adı (ingress-nginx TLS'i bitiriyor).
+    // https:// olduğu için AppSocketManager'ın http→ws dönüşümü kendiliğinden wss://
+    // üretir — soket kodunda değişiklik GEREKMEDİ.
+    // Yerel geliştirmeye dönmek istersen: "http://192.168.1.22:8000/" — o zaman
+    // AndroidManifest'e usesCleartextTraffic="true" geri eklemen gerekir.
+    const val BASE_URL = "https://bartinuninetwork.fun/"
 
     /** Medya içeriğinin URL'i (Coil/oynatıcı bunu çeker). gateway 'media' prefix → media-service /{id}/raw. */
     fun mediaRawUrl(mediaId: String): String = BASE_URL + "media/$mediaId/raw"

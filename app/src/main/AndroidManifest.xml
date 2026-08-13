@@ -12,10 +12,13 @@
     <!-- FCM push bildirimi göster (Android 13+ çalışma anında istenir) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- usesCleartextTraffic KALDIRILDI (2026-08-13): backend artık https://bartinuninetwork.fun.
+         Kalsaydı uygulama ileride yanlışlıkla http:// bir adrese düşerse SESSİZCE şifresiz
+         konuşurdu; silinince Android bunu hata olarak veriyor (KVKK odaklı bir projede
+         istediğimiz davranış). Yerel http backend'e dönersen geri ekle. -->
     <application
         android:name=".UniversityNetApp"
         android:allowBackup="true"
-        android:usesCleartextTraffic="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
