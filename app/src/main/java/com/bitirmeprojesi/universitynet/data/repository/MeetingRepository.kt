@@ -6,6 +6,9 @@ import com.bitirmeprojesi.universitynet.data.network.dto.JoinResponseDto
 import com.bitirmeprojesi.universitynet.data.network.dto.KickRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingDto
+import com.bitirmeprojesi.universitynet.data.network.dto.SummaryContentDto
+import com.bitirmeprojesi.universitynet.data.network.dto.SummaryDto
+import com.bitirmeprojesi.universitynet.data.network.dto.SummaryUpdateRequest
 import retrofit2.HttpException
 import retrofit2.Response
 import javax.inject.Inject
@@ -39,6 +42,28 @@ class MeetingRepository @Inject constructor(
 
     suspend fun attendance(meetingId: String): Result<List<AttendanceRowDto>> =
         call { api.attendance(it, meetingId) }
+
+    /**
+     * Ders özeti. 404 HATA DEĞİL → `null`.
+     *
+     * Sunucu iki ayrı durumda 404 dönüyor: özet henüz üretilmedi, ya da üretildi ama
+     * öğrenci için onaylanmadı. İkisi de kullanıcı açısından aynı şey ("henüz yok") ve
+     * hiçbiri arıza değil. Hata olarak sarsaydık ekran her açılışta kırmızı uyarı
+     * gösterirdi.
+     */
+    suspend fun summary(meetingId: String): Result<SummaryDto?> = call { bearer ->
+        try {
+            api.summary(bearer, meetingId)
+        } catch (e: HttpException) {
+            if (e.code() == 404) null else throw e
+        }
+    }
+
+    suspend fun updateSummary(meetingId: String, content: SummaryContentDto): Result<SummaryDto> =
+        call { api.updateSummary(it, meetingId, SummaryUpdateRequest(content)) }
+
+    suspend fun approveSummary(meetingId: String): Result<SummaryDto> =
+        call { api.approveSummary(it, meetingId) }
 
     private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {
         block(authRepository.freshBearer())

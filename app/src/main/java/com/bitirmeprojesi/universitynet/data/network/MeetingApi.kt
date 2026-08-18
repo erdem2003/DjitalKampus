@@ -5,10 +5,13 @@ import com.bitirmeprojesi.universitynet.data.network.dto.JoinResponseDto
 import com.bitirmeprojesi.universitynet.data.network.dto.KickRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingDto
+import com.bitirmeprojesi.universitynet.data.network.dto.SummaryDto
+import com.bitirmeprojesi.universitynet.data.network.dto.SummaryUpdateRequest
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -71,6 +74,44 @@ interface MeetingApi {
         @Path("id") id: String,
         @Body body: KickRequest,
     ): Response<Unit>
+
+    /**
+     * Ders özeti. AYNI UÇ, role göre farklı davranır: öğretmen taslağı da görür,
+     * öğrenci yalnız onaylanmışı. Süzgeç sunucuda (SQL'in içinde) — istemci
+     * "ben öğrenciyim, taslak istemem" demek zorunda değil, diyemez de.
+     *
+     * Özet yoksa ya da öğrenci için henüz onaylanmamışsa 404 döner; repository bunu
+     * hataya değil `null`'a çeviriyor.
+     */
+    @GET("meeting/meetings/{id}/summary")
+    suspend fun summary(
+        @Header("Authorization") bearer: String,
+        @Path("id") id: String,
+    ): SummaryDto
+
+    /**
+     * Öğretmenin düzeltmesi. Onay kapısının asıl anlamı burada: öğretmen yalnız
+     * "evet/hayır" demiyor, metni düzeltiyor da (transkripsiyon hataları özete
+     * sadakatle taşınıyor — "Whisper" yerine "WeSpray" gibi).
+     *
+     * YAYINLANMIŞ özet düzenlenemez → 400. Öğrenci onu çoktan okumuş olabilir.
+     */
+    @PATCH("meeting/meetings/{id}/summary")
+    suspend fun updateSummary(
+        @Header("Authorization") bearer: String,
+        @Path("id") id: String,
+        @Body body: SummaryUpdateRequest,
+    ): SummaryDto
+
+    /**
+     * Özeti öğrencilere açar ve bildirim zincirini tetikler.
+     * İki kez basılırsa 400 döner ve İKİNCİ BİLDİRİM GİTMEZ (sunucuda koşullu UPDATE).
+     */
+    @POST("meeting/meetings/{id}/summary/approve")
+    suspend fun approveSummary(
+        @Header("Authorization") bearer: String,
+        @Path("id") id: String,
+    ): SummaryDto
 
     /** Otomatik yoklama listesi — yalnız öğretmen/admin görebilir (öğrenci 403 alır). */
     @GET("meeting/meetings/{id}/attendance")

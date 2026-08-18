@@ -88,6 +88,64 @@ data class AttendanceRowDto(
     val halaBagli: Boolean get() = leftAt == null
 }
 
+// ── Ders özeti (Faz 10) ──────────────────────────────────────────────────────
+
+/**
+ * Özetin gövdesi — BÖLÜMLÜ, düz metin değil.
+ *
+ * Sunucu böyle tuttuğu için her bölüm burada kendi bileşeniyle çiziliyor (konular madde
+ * listesi, görevler ayrı vurgu). Tek bir metin blobu gelseydi mobilde markdown
+ * çözümleyici gerekirdi; ayrıca öğretmen madde madde düzeltemezdi.
+ *
+ * Hepsinin varsayılanı boş: model bir bölüm için hiç bilgi bulamazsa o diziyi boş
+ * bırakıyor ve Gson eksik alanı da boş bırakıyor → iki durum aynı şekilde çiziliyor.
+ */
+data class SummaryContentDto(
+    val ozet: String = "",
+    // Alan sırası EKRANDAKİ sırayla aynı ve bu bilinçli: derse katılamayan öğrenci için
+    // en değerli bilgi konu başlığı değil, "yarın sınav var" cümlesidir. Yönerge de
+    // (summarizer.py v2) modelden bu öncelikle çıkarım istiyor.
+    val gorevler: List<String> = emptyList(),
+    /** "Sorulan soru? → Verilen cevap" biçiminde. Cevaplanmamış sorular hiç gelmez. */
+    val sorular: List<String> = emptyList(),
+    @SerializedName("onemli_noktalar") val onemliNoktalar: List<String> = emptyList(),
+    val konular: List<String> = emptyList(),
+) {
+    val bosMu: Boolean
+        get() = ozet.isBlank() && gorevler.isEmpty() && sorular.isEmpty() &&
+            onemliNoktalar.isEmpty() && konular.isEmpty()
+}
+
+/**
+ * Ders özeti + KÖKENİ.
+ *
+ * `status` iki değer alır ve aradaki fark ürünün kalbi:
+ *   draft     → yapay zekâ üretti, HENÜZ KİMSE OKUMADI. Yalnız öğretmen görür.
+ *   published → öğretmen okudu, gerekirse düzeltti, onayladı. Öğrenci görür.
+ *
+ * Öğrenci taslak isterse sunucu 404 döner (403 değil) — onaylanmamış bir metnin
+ * varlığını bilmesi bile öğretmene baskı olur. İstemci de bu yüzden 404'ü hata değil
+ * "henüz hazır değil" diye çiziyor.
+ *
+ * `model`/`promptVersion` bilerek gösteriliyor: öğretmen metnin hangi modelden geldiğini
+ * görmeden onaylamamalı. "Yapay zekâ üretti" uyarısı SUNUCUDAN GELMEZ, bu ekran yazar.
+ */
+data class SummaryDto(
+    @SerializedName("meeting_id") val meetingId: String,
+    val status: String,
+    val content: SummaryContentDto,
+    val model: String,
+    @SerializedName("prompt_version") val promptVersion: String,
+    @SerializedName("source_segments") val sourceSegments: Int,
+    @SerializedName("approved_by") val approvedBy: String? = null,
+    @SerializedName("approved_at") val approvedAt: String? = null,
+) {
+    val taslakMi: Boolean get() = status == "draft"
+}
+
+/** Öğretmenin düzeltmesi — gövdenin TAMAMI gönderilir (kısmi değil, madde silinebilsin). */
+data class SummaryUpdateRequest(val content: SummaryContentDto)
+
 // ── Canlı şerit (WebSocket) ──────────────────────────────────────────────────
 
 /**

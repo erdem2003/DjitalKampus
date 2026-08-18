@@ -80,6 +80,7 @@ class PushContentFetcher @Inject constructor(
             // "Canlı ders başladı: <konu>" satırını yazıyor ve bildirimIcerigi() onu
             // çekiyor. Bu yalnız o çekim başarısız olursa görünen yedek metin.
             "meeting.started" -> "Canlı ders başladı"
+            "meeting.summarized" -> "Ders özeti hazır"
             else -> "Yeni bildirim"
         },
         "Görüntülemek için dokunun",

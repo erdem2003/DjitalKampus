@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.bitirmeprojesi.universitynet.data.meeting.CallForegroundService
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRowDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingDto
+import com.bitirmeprojesi.universitynet.data.network.dto.SummaryContentDto
+import com.bitirmeprojesi.universitynet.data.network.dto.SummaryDto
 import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
 import com.bitirmeprojesi.universitynet.data.repository.DirectoryRepository
 import com.bitirmeprojesi.universitynet.data.repository.MeetingRepository
@@ -185,6 +187,124 @@ class MeetingViewModel @Inject constructor(
     }
 
     fun hatayiTemizle() { error = null }
+
+    // ── Ders özeti (Faz 10) ──────────────────────────────────────────────────
+    //
+    // Özet YAPAY ZEKÂ üretir ve yanılır: Faz 9'un transkripti "Whisper"ı "WeSpray"
+    // diye yazdı, özet de onu sadakatle taşıdı. Bu yüzden akış "üret → göster" değil,
+    // "üret → ÖĞRETMEN DÜZELTİR → onaylar → öğrenci görür". Buradaki düzenleme tamponu
+    // (`taslakIcerik`) o kapının istemci tarafı.
+
+    /** Özeti açık olan geçmiş oturum; null ise özet ekranı kapalı. */
+    var ozetToplantisi by mutableStateOf<MeetingDto?>(null); private set
+    var ozet by mutableStateOf<SummaryDto?>(null); private set
+    var ozetYukleniyor by mutableStateOf(false); private set
+    var ozetHatasi by mutableStateOf<String?>(null); private set
+
+    /** Düzenleme kipi + tamponu. Tampon AYRI tutuluyor: öğretmen vazgeçerse
+     *  sunucudan gelen asıl özet bozulmadan geri dönülebilsin. */
+    var duzenliyor by mutableStateOf(false); private set
+    var tampon by mutableStateOf(SummaryContentDto()); private set
+
+    /** Kaydet/onayla sürüyor — düğmeler kilitlenir, çift gönderim olmaz. */
+    var ozetIsleniyor by mutableStateOf(false); private set
+
+    enum class Bolum { GOREVLER, SORULAR, NOKTALAR, KONULAR }
+
+    fun ozetiAc(toplanti: MeetingDto) {
+        ozetToplantisi = toplanti
+        ozet = null
+        duzenliyor = false
+        ozetHatasi = null
+        ozetiYukle(toplanti.id)
+    }
+
+    fun ozetiKapat() {
+        ozetToplantisi = null
+        ozet = null
+        duzenliyor = false
+        ozetHatasi = null
+    }
+
+    private fun ozetiYukle(meetingId: String) {
+        ozetYukleniyor = true
+        viewModelScope.launch {
+            repo.summary(meetingId)
+                // null = "henüz yok" (sunucu 404). Hata DEĞİL → kırmızı uyarı çıkmaz,
+                // ekran "özet henüz hazır değil" der.
+                .onSuccess { ozet = it; ozetHatasi = null }
+                .onFailure { ozetHatasi = hataMetni(it) }
+            ozetYukleniyor = false
+        }
+    }
+
+    fun duzenlemeyeGec() {
+        val mevcut = ozet ?: return
+        tampon = mevcut.content
+        duzenliyor = true
+    }
+
+    fun duzenlemeyiIptal() {
+        duzenliyor = false
+        ozetHatasi = null
+    }
+
+    fun ozetMetniDegis(yeni: String) { tampon = tampon.copy(ozet = yeni) }
+
+    fun maddeDegis(bolum: Bolum, sira: Int, yeni: String) =
+        tamponuGuncelle(bolum) { it.toMutableList().also { l -> l[sira] = yeni } }
+
+    fun maddeEkle(bolum: Bolum) = tamponuGuncelle(bolum) { it + "" }
+
+    fun maddeSil(bolum: Bolum, sira: Int) =
+        tamponuGuncelle(bolum) { it.filterIndexed { i, _ -> i != sira } }
+
+    private fun tamponuGuncelle(bolum: Bolum, islem: (List<String>) -> List<String>) {
+        tampon = when (bolum) {
+            Bolum.GOREVLER -> tampon.copy(gorevler = islem(tampon.gorevler))
+            Bolum.SORULAR -> tampon.copy(sorular = islem(tampon.sorular))
+            Bolum.NOKTALAR -> tampon.copy(onemliNoktalar = islem(tampon.onemliNoktalar))
+            Bolum.KONULAR -> tampon.copy(konular = islem(tampon.konular))
+        }
+    }
+
+    fun ozetiKaydet() {
+        val id = ozetToplantisi?.id ?: return
+        // Boş maddeler gönderilmez: kullanıcı "madde ekle"ye basıp doldurmadan
+        // kaydedebilir, o boşluklar öğrenciye boş satır olarak görünürdü.
+        val temiz = SummaryContentDto(
+            ozet = tampon.ozet.trim(),
+            gorevler = tampon.gorevler.map { it.trim() }.filter { it.isNotEmpty() },
+            sorular = tampon.sorular.map { it.trim() }.filter { it.isNotEmpty() },
+            onemliNoktalar = tampon.onemliNoktalar.map { it.trim() }.filter { it.isNotEmpty() },
+            konular = tampon.konular.map { it.trim() }.filter { it.isNotEmpty() },
+        )
+        ozetIsleniyor = true
+        viewModelScope.launch {
+            repo.updateSummary(id, temiz)
+                .onSuccess { ozet = it; duzenliyor = false; ozetHatasi = null }
+                .onFailure { ozetHatasi = ozetHataMetni(it) }
+            ozetIsleniyor = false
+        }
+    }
+
+    fun ozetiOnayla() {
+        val id = ozetToplantisi?.id ?: return
+        ozetIsleniyor = true
+        viewModelScope.launch {
+            repo.approveSummary(id)
+                .onSuccess { ozet = it; ozetHatasi = null }
+                .onFailure { ozetHatasi = ozetHataMetni(it) }
+            ozetIsleniyor = false
+        }
+    }
+
+    private fun ozetHataMetni(t: Throwable): String = when ((t as? retrofit2.HttpException)?.code()) {
+        400 -> "Bu özet zaten yayınlanmış; artık düzenlenemez."
+        403 -> "Özeti düzenleme/onaylama yetkiniz yok."
+        404 -> "Özet bulunamadı."
+        else -> "Bağlantı hatası. İnternetinizi kontrol edin."
+    }
 
     // ── LiveKit: odaya bağlan ────────────────────────────────────────────────
     fun katil(meeting: MeetingDto) {

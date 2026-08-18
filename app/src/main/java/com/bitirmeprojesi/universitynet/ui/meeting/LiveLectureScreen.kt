@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.VideoCall
@@ -78,6 +79,31 @@ fun LiveLectureScreen(
     // Çağrı sürüyorsa ekranın tamamını o alır.
     if (viewModel.aktifToplanti != null) {
         CallScreen(viewModel = viewModel, onKapat = { viewModel.load(course.id) })
+        return
+    }
+
+    // Özet de öyle: diyalog DEĞİL tam ekran, çünkü öğretmen burada uzun metin
+    // düzenliyor — dar bir diyalogda klavye açılınca alan kalmazdı.
+    viewModel.ozetToplantisi?.let { m ->
+        OzetEkrani(
+            toplanti = m,
+            ozet = viewModel.ozet,
+            yukleniyor = viewModel.ozetYukleniyor,
+            hata = viewModel.ozetHatasi,
+            yonetici = viewModel.canManage,
+            duzenliyor = viewModel.duzenliyor,
+            tampon = viewModel.tampon,
+            isleniyor = viewModel.ozetIsleniyor,
+            onKapat = viewModel::ozetiKapat,
+            onDuzenle = viewModel::duzenlemeyeGec,
+            onIptal = viewModel::duzenlemeyiIptal,
+            onKaydet = viewModel::ozetiKaydet,
+            onOnayla = viewModel::ozetiOnayla,
+            onOzetMetni = viewModel::ozetMetniDegis,
+            onMaddeDegis = viewModel::maddeDegis,
+            onMaddeEkle = viewModel::maddeEkle,
+            onMaddeSil = viewModel::maddeSil,
+        )
         return
     }
 
@@ -178,6 +204,7 @@ fun LiveLectureScreen(
                         toplanti = m,
                         yonetici = viewModel.canManage,
                         onYoklama = { yoklamaToplantisi = m; viewModel.yoklamaYukle(m.id) },
+                        onOzet = { viewModel.ozetiAc(m) },
                     )
                 }
             }
@@ -315,7 +342,12 @@ private fun BosDurum() {
 }
 
 @Composable
-private fun GecmisSatiri(toplanti: MeetingDto, yonetici: Boolean, onYoklama: () -> Unit) {
+private fun GecmisSatiri(
+    toplanti: MeetingDto,
+    yonetici: Boolean,
+    onYoklama: () -> Unit,
+    onOzet: () -> Unit,
+) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -323,6 +355,16 @@ private fun GecmisSatiri(toplanti: MeetingDto, yonetici: Boolean, onYoklama: () 
                 Text(
                     tarihMetni(toplanti.startedAt) + " · " + sureMetni(toplanti),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // Özet düğmesi HERKESTE görünür — öğrenci de basar. Özet hazır değilse ya da
+            // onaylanmamışsa ekran "henüz hazır değil" der. Düğmeyi gizleseydik öğrenci
+            // özetin geleceğini hiç öğrenemezdi; ayrıca gizlemek yetki DEĞİLDİR, gerçek
+            // kontrol sunucuda (öğrenciye taslak asla dönmez).
+            IconButton(onClick = onOzet) {
+                Icon(
+                    Icons.Filled.AutoAwesome, contentDescription = "Ders özeti",
+                    tint = MaterialTheme.colorScheme.primary,
                 )
             }
             if (yonetici) {
