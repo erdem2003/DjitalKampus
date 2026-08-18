@@ -76,6 +76,10 @@ class PushContentFetcher @Inject constructor(
             "assignment.created" -> "Yeni ödev"
             "material.created" -> "Yeni ders materyali"
             "attendance.opened" -> "Yoklama başladı"
+            // Faz 7: canlı ders. Normalde buraya düşmeyiz — sunucu zil listesine
+            // "Canlı ders başladı: <konu>" satırını yazıyor ve bildirimIcerigi() onu
+            // çekiyor. Bu yalnız o çekim başarısız olursa görünen yedek metin.
+            "meeting.started" -> "Canlı ders başladı"
             else -> "Yeni bildirim"
         },
         "Görüntülemek için dokunun",

@@ -1,6 +1,7 @@
 package com.bitirmeprojesi.universitynet.data.socket
 
 import com.bitirmeprojesi.universitynet.data.network.dto.FeedItemDto
+import com.bitirmeprojesi.universitynet.data.network.dto.MeetingStartedDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.ReactionDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
@@ -27,6 +28,8 @@ import javax.inject.Singleton
 /**
  * Uygulama-geneli tek WebSocket (realtime-gateway). @Singleton → tüm ekranlar aynı soketi paylaşır.
  * Gönderme YOK (o REST); burası yalnız canlı ALMA: `message.created` → `incoming` SharedFlow.
+ * Faz 7'den beri kişiye özel olaylar da geliyor (`rt:user:*` → `meeting.started`); realtime-gateway
+ * o kanalda tanımadığı her türü ilgili kullanıcının soketine aynen aktarıyor.
  *
  * Bağlanış: kabuk (öğrenci/öğretmen home) açılınca connect(); çıkışta disconnect(). Admin kullanmaz.
  * EK (bildirim düzeltmesi): soketin ömrü artık asıl olarak UYGULAMANIN ön planda olmasına bağlı —
@@ -72,6 +75,13 @@ class AppSocketManager @Inject constructor(
     // yalnız emoji+sayıyı günceller, kendi `mine` durumunu korur.
     private val _reactions = MutableSharedFlow<Pair<String, List<ReactionDto>>>(extraBufferCapacity = 32)
     val reactions: SharedFlow<Pair<String, List<ReactionDto>>> = _reactions.asSharedFlow()
+
+    // Faz 7: canlı ders başladı. Bu olay `rt:user:<id>` kanalından gelir — yani ODAYA değil
+    // KİŞİYE özeldir. Sunucu tarafında bilerek böyle: sohbet odasının id'si messaging'in
+    // verisi, meeting-service onu bilmiyor. Kaçarsa sorun değil; kullanıcı zaten telefon
+    // bildirimini alıyor (bu yalnız uygulama AÇIKKEN görünen anlık şerit).
+    private val _meetingStarted = MutableSharedFlow<MeetingStartedDto>(extraBufferCapacity = 16)
+    val meetingStarted: SharedFlow<MeetingStartedDto> = _meetingStarted.asSharedFlow()
 
     // F13: grup adı/fotoğrafı değişti → güncel oda. Diğer üyelerin başlığı anında güncellensin.
     private val _roomUpdated = MutableSharedFlow<RoomDto>(extraBufferCapacity = 16)
@@ -155,6 +165,9 @@ class AppSocketManager @Inject constructor(
                     }
                     "room.updated" -> env.data?.let {
                         _roomUpdated.tryEmit(gson.fromJson(it, RoomDto::class.java))
+                    }
+                    "meeting.started" -> env.data?.let {
+                        _meetingStarted.tryEmit(gson.fromJson(it, MeetingStartedDto::class.java))
                     }
                 }
             }

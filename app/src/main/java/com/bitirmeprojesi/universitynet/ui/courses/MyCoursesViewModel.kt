@@ -6,7 +6,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bitirmeprojesi.universitynet.data.network.dto.MyCourseDto
+import com.bitirmeprojesi.universitynet.data.network.dto.MeetingStartedDto
 import com.bitirmeprojesi.universitynet.data.repository.AcademicRepository
+import com.bitirmeprojesi.universitynet.data.socket.AppSocketManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
@@ -20,6 +22,7 @@ import javax.inject.Inject
 @HiltViewModel
 class MyCoursesViewModel @Inject constructor(
     private val academic: AcademicRepository,
+    private val socket: AppSocketManager,
 ) : ViewModel() {
 
     var courses by mutableStateOf<List<MyCourseDto>>(emptyList())
@@ -29,7 +32,19 @@ class MyCoursesViewModel @Inject constructor(
     var errorMessage by mutableStateOf<String?>(null)
         private set
 
-    init { load() }
+    /** Canlı ders şeridi: öğretmen dersi başlattığı anda (uygulama AÇIKSA) burada belirir.
+     *  Kalıcı değil — kullanıcı kapatınca gider; kaçırsa telefon bildirimi zaten var. */
+    var canliDers by mutableStateOf<MeetingStartedDto?>(null)
+        private set
+
+    init {
+        load()
+        viewModelScope.launch {
+            socket.meetingStarted.collect { canliDers = it }
+        }
+    }
+
+    fun canliDersiKapat() { canliDers = null }
 
     fun load() {
         isLoading = true; errorMessage = null

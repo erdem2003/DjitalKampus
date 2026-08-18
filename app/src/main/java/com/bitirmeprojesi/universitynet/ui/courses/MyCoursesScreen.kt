@@ -35,6 +35,10 @@ import androidx.compose.runtime.setValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.filled.VideoCall
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,6 +60,20 @@ fun MyCoursesScreen(title: String, viewModel: MyCoursesViewModel = hiltViewModel
 
     // Sekmeye her girişte taze: derslere yeni kaydolduysan ya da hoca ders saati girdiyse görünsün.
     LaunchedEffect(Unit) { viewModel.load() }
+
+    // Canlı ders şeridine dokunulunca o dersin canlı sayfası açılır. Ders listede yoksa
+    // (kaydı yeni yapıldıysa) liste bir kez tazelenir; yine yoksa şerit kapatılır.
+    val canli = viewModel.canliDers
+    var canliyaGit by remember { mutableStateOf(false) }
+    LaunchedEffect(canliyaGit, canli, viewModel.courses) {
+        if (!canliyaGit || canli == null) return@LaunchedEffect
+        val ders = viewModel.courses.firstOrNull { it.id == canli.courseId }
+        if (ders != null) {
+            selected = ders
+            viewModel.canliDersiKapat()
+            canliyaGit = false
+        }
+    }
 
     // Ders seçiliyse detay (materyal/ödev); geri ile listeye dön.
     selected?.let { course ->
@@ -80,6 +98,15 @@ fun MyCoursesScreen(title: String, viewModel: MyCoursesViewModel = hiltViewModel
             IconButton(onClick = { showWeekly = true }) {
                 Icon(Icons.Filled.CalendarMonth, contentDescription = "Haftalık program", tint = Brand)
             }
+        }
+
+        // Canlı ders şeridi — başlığın hemen altında, listenin üstünde.
+        canli?.let { c ->
+            CanliDersSeridi(
+                baslik = c.title ?: "Canlı ders başladı",
+                onKatil = { canliyaGit = true },
+                onKapat = { viewModel.canliDersiKapat() },
+            )
         }
 
         Box(Modifier.fillMaxSize()) {
@@ -154,5 +181,39 @@ private fun CenterIconText(text: String) {
         Icon(Icons.Outlined.Inbox, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(44.dp))
         Spacer(Modifier.size(12.dp))
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/**
+ * "Canlı ders başladı" şeridi.
+ *
+ * Bu ŞERİT bildirim DEĞİL: uygulama açıkken WebSocket'ten gelen anlık sinyalle belirir.
+ * Uygulama kapalıyken aynı olay telefon bildirimi olarak gelir (iki ayrı yol, sunucuda
+ * da bilerek ayrı tutuluyor). Kaçarsa veri kaybı yok — bu yüzden kalıcılığı yok,
+ * kullanıcı kapatınca gider.
+ */
+@Composable
+private fun CanliDersSeridi(baslik: String, onKatil: () -> Unit, onKapat: () -> Unit) {
+    Surface(
+        color = Color(0xFF1B7A4B),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Row(
+            Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.VideoCall, contentDescription = null, tint = Color(0xFF7CFFB2))
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text("Canlı ders başladı", color = Color(0xFF7CFFB2), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(baslik, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            TextButton(onClick = onKatil) {
+                Text("KATIL", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+            IconButton(onClick = onKapat) {
+                Icon(Icons.Filled.Close, contentDescription = "Kapat", tint = Color(0xFFBFE6CE))
+            }
+        }
     }
 }

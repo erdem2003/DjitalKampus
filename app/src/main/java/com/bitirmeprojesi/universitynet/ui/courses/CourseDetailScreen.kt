@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
@@ -75,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.bitirmeprojesi.universitynet.ui.meeting.LiveLectureScreen
 import com.bitirmeprojesi.universitynet.ui.courses.attendance.AttendanceScreen
 import com.bitirmeprojesi.universitynet.data.network.dto.AssignmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MaterialDto
@@ -95,6 +97,14 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
     val context = LocalContext.current
     // null = hub (4 kart); "materials"/"assignments"/"attendance"/"schedule" = ilgili bölüm tam ekran.
     var section by remember { mutableStateOf<String?>(null) }
+
+    // Canlı ders kendi tam ekranı (toplantı listesi + çağrı ekranı).
+    // Ayrı ekran olmasının sebebi çağrının tam ekranı kaplaması: sekme/hub çerçevesi
+    // içinde açılsaydı video alanı küçülür, geri tuşu çağrıyı yanlışlıkla kapatırdı.
+    if (section == "live") {
+        LiveLectureScreen(course = course, onBack = { section = null })
+        return
+    }
 
     // Yoklama kendi tam ekranı (QR üret/oku). Geri dönünce kart özeti tazelensin.
     if (section == "attendance") {
@@ -166,6 +176,7 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
                             "materials" -> "Materyaller"
                             "assignments" -> "Ödevler"
                             "schedule" -> "Ders saatleri"
+                            "live" -> "Canlı ders"
                             else -> "${course.facultyName} · ${course.departmentName}"
                         },
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -249,6 +260,11 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
 private fun CourseHub(viewModel: CoursewareViewModel, slotCount: Int, onOpen: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Saat sayısı /courses/my yanıtından geliyor (ekstra istek yok); bölüm açılınca taze çekilir.
+        HubCard(
+            Icons.Filled.VideoCall, "Canlı ders",
+            if (viewModel.canManage) "Başlat · yoklama" else "Devam eden dersi gör",
+            Color(0xFF1B7A4B),
+        ) { onOpen("live") }
         HubCard(Icons.Filled.Schedule, "Ders saatleri", if (slotCount > 0) "$slotCount oturum" else "Girilmemiş", Color(0xFF6A5AE0)) { onOpen("schedule") }
         HubCard(Icons.Filled.Description, "Materyaller", "${viewModel.materials.size} materyal", Color(0xFF3949AB)) { onOpen("materials") }
         HubCard(Icons.Filled.Assignment, "Ödevler", "${viewModel.assignments.size} ödev", Color(0xFF00897B)) { onOpen("assignments") }

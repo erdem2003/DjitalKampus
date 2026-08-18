@@ -1,0 +1,48 @@
+package com.bitirmeprojesi.universitynet.data.repository
+
+import com.bitirmeprojesi.universitynet.data.network.MeetingApi
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRowDto
+import com.bitirmeprojesi.universitynet.data.network.dto.JoinResponseDto
+import com.bitirmeprojesi.universitynet.data.network.dto.KickRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.MeetingCreateRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.MeetingDto
+import retrofit2.HttpException
+import retrofit2.Response
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * meeting-service ile ViewModel arası katman. Diğer repository'lerle aynı kalıp:
+ * `call {}` içinde taze token (`AuthRepository.freshBearer()`) — token yenileme mantığı
+ * tek yerde, burada tekrar edilmiyor.
+ */
+@Singleton
+class MeetingRepository @Inject constructor(
+    private val api: MeetingApi,
+    private val authRepository: AuthRepository,
+) {
+    suspend fun createMeeting(courseId: String, title: String): Result<MeetingDto> =
+        call { api.createMeeting(it, MeetingCreateRequest(courseId, title)) }
+
+    suspend fun listMeetings(courseId: String): Result<List<MeetingDto>> =
+        call { api.listMeetings(it, courseId) }
+
+    suspend fun getMeeting(id: String): Result<MeetingDto> = call { api.getMeeting(it, id) }
+
+    /** Katılım paketi: LiveKit adresi + token + ömür. Yetki her çağrıda yeniden bakılır. */
+    suspend fun join(meetingId: String): Result<JoinResponseDto> = call { api.join(it, meetingId) }
+
+    suspend fun endMeeting(meetingId: String): Result<MeetingDto> = call { api.endMeeting(it, meetingId) }
+
+    suspend fun kick(meetingId: String, userId: String): Result<Unit> =
+        call { api.kick(it, meetingId, KickRequest(userId)).unit() }
+
+    suspend fun attendance(meetingId: String): Result<List<AttendanceRowDto>> =
+        call { api.attendance(it, meetingId) }
+
+    private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {
+        block(authRepository.freshBearer())
+    }
+
+    private fun Response<Unit>.unit(): Unit = if (isSuccessful) Unit else throw HttpException(this)
+}

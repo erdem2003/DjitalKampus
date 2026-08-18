@@ -12,12 +12,28 @@
     <!-- FCM push bildirimi göster (Android 13+ çalışma anında istenir) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- CANLI DERS (Faz 7) — çağrı ekrandan çıkınca ölmesin diye ön plan servisi.
+         Android 14 (API 34) itibarıyla ön plan servisinin TÜRÜ bildirilmek ZORUNDA;
+         mikrofon/kamera türü için ayrıca bu iki izin gerekiyor. Eksik olursa servis
+         başlatılamaz ve çağrı arka plana geçer geçmez kopar. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+
     <!-- usesCleartextTraffic KALDIRILDI (2026-08-13): backend artık https://bartinuninetwork.fun.
          Kalsaydı uygulama ileride yanlışlıkla http:// bir adrese düşerse SESSİZCE şifresiz
          konuşurdu; silinince Android bunu hata olarak veriyor (KVKK odaklı bir projede
          istediğimiz davranış). Yerel http backend'e dönersen geri ekle. -->
+
+    <!-- 2026-08-18: yerel geliştirmeye (docker compose) dönüldü. usesCleartextTraffic'i
+         GERİ EKLEMİYORUZ — o bayrak TÜM adreslere şifresiz izin verir. Bunun yerine
+         network_security_config yalnız SAYILI adrese (LAN IP, emülatör) izin veriyor;
+         internetteki her şey için HTTPS zorunlu kalmaya devam ediyor.
+         TUZAK: bu dosya res/xml/ altında zaten VARDI ama manifest'te referansı YOKTU,
+         yani hiç çalışmıyordu. Aşağıdaki satır o eksiği kapatıyor. -->
     <application
         android:name=".UniversityNetApp"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -40,6 +56,13 @@
         </activity>
 
         <!-- FCM: gelen mesaj + token yenileme buraya düşer (data-only). Hilt inject için @AndroidEntryPoint. -->
+        <!-- Canlı ders sürerken çalışır. Tek işi bildirimi ekranda tutmak: Android
+             ön plan servisi olmayan uygulamayı arka planda mikrofona erişirken keser. -->
+        <service
+            android:name=".data.meeting.CallForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|camera" />
+
         <service
             android:name=".data.push.UniNetMessagingService"
             android:exported="false">

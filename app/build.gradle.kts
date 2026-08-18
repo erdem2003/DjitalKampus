@@ -77,6 +77,11 @@ dependencies {
     //COIL — görsel yükleme (medya mesajı: /media/{id}/raw'dan resmi indirip çizer, auth'lu loader)
     implementation("io.coil-kt:coil-compose:2.7.0")
 
+    //LIVEKIT — canlı ders (WebRTC). Sürüm 2.28.0 (Ağu 2026).
+    // adaptiveStream + dynacast bu SDK'nın sunduğu iki ölçekleme anahtarı; 60 kişilik
+    // sınıfta gereksiz akışları kapatan asıl mekanizma onlar (MeetingViewModel'e bak).
+    implementation("io.livekit:livekit-android:2.28.0")
+
     //MEDIA3 (ExoPlayer) — video + ses oynatma. OkHttp datasource ile auth'lu (/media/{id}/raw girişli).
     val media3 = "1.4.1"
     implementation("androidx.media3:media3-exoplayer:$media3")

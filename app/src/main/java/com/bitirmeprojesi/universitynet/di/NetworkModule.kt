@@ -8,6 +8,7 @@ import com.bitirmeprojesi.universitynet.data.network.CoursewareApi
 import com.bitirmeprojesi.universitynet.data.network.FeedApi
 import com.bitirmeprojesi.universitynet.data.network.IdentityApi
 import com.bitirmeprojesi.universitynet.data.network.MediaApi
+import com.bitirmeprojesi.universitynet.data.network.MeetingApi
 import com.bitirmeprojesi.universitynet.data.network.MessagingApi
 import com.bitirmeprojesi.universitynet.data.network.NotificationApi
 import com.bitirmeprojesi.universitynet.data.network.RealtimeApi
@@ -47,9 +48,18 @@ object NetworkModule {
     // 2026-08-13: LAN IP yerine GKE'deki gerçek alan adı (ingress-nginx TLS'i bitiriyor).
     // https:// olduğu için AppSocketManager'ın http→ws dönüşümü kendiliğinden wss://
     // üretir — soket kodunda değişiklik GEREKMEDİ.
-    // Yerel geliştirmeye dönmek istersen: "http://192.168.1.22:8000/" — o zaman
-    // AndroidManifest'e usesCleartextTraffic="true" geri eklemen gerekir.
-    const val BASE_URL = "https://bartinuninetwork.fun/"
+    //
+    // 2026-08-18: YEREL GELİŞTİRMEYE DÖNÜLDÜ (docker compose). Canlı ders (LiveKit)
+    // yalnız yerel yığında çalışıyor; buluta Faz 11'de çıkacak. O zaman aşağıdaki
+    // satırı GKE adresine geri al — başka hiçbir yeri değiştirmen gerekmiyor.
+    //
+    // DİKKAT — bu IP MAKİNEYE ÖZEL ve DHCP ile DEĞİŞEBİLİR. Değişirse üç yer birlikte
+    // güncellenmeli, yoksa arıza sessiz olur:
+    //   1) burası                              → REST + WebSocket
+    //   2) res/xml/network_security_config.xml → http:// izni (yoksa istek engellenir)
+    //   3) backend .env  LIVEKIT_NODE_IP       → medya (yanlışsa çağrı bağlanmaz)
+    // Kontrol: ipconfig → "Kablosuz LAN bağdaştırıcısı Wi-Fi" → IPv4 adresi.
+    const val BASE_URL = "http://192.168.1.22:8000/"
 
     /** Medya içeriğinin URL'i (Coil/oynatıcı bunu çeker). gateway 'media' prefix → media-service /{id}/raw. */
     fun mediaRawUrl(mediaId: String): String = BASE_URL + "media/$mediaId/raw"
@@ -125,6 +135,14 @@ object NetworkModule {
     @Singleton
     fun provideCoursewareApi(retrofit: Retrofit): CoursewareApi =
         retrofit.create(CoursewareApi::class.java)
+
+    // MeetingApi — canlı ders (toplantı aç/katıl/bitir + yoklama), aynı gateway base URL.
+    // Not: LiveKit'e bu Retrofit'ten HİÇ istek gitmez; oraya SDK doğrudan bağlanır ve
+    // adresini /join yanıtındaki `url` alanından alır (sunucu söyler, istemci varsaymaz).
+    @Provides
+    @Singleton
+    fun provideMeetingApi(retrofit: Retrofit): MeetingApi =
+        retrofit.create(MeetingApi::class.java)
 
     // NotificationApi — cihaz token kaydı + bildirim listesi, aynı gateway base URL.
     @Provides
