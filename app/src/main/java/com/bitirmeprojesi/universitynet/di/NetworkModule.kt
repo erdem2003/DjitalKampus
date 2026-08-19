@@ -6,6 +6,7 @@ import com.bitirmeprojesi.universitynet.data.local.TokenStore
 import com.bitirmeprojesi.universitynet.data.network.AcademicApi
 import com.bitirmeprojesi.universitynet.data.network.CoursewareApi
 import com.bitirmeprojesi.universitynet.data.network.FeedApi
+import com.bitirmeprojesi.universitynet.data.network.MarketApi
 import com.bitirmeprojesi.universitynet.data.network.IdentityApi
 import com.bitirmeprojesi.universitynet.data.network.MediaApi
 import com.bitirmeprojesi.universitynet.data.network.MeetingApi
@@ -129,6 +130,12 @@ object NetworkModule {
     @Singleton
     fun provideFeedApi(retrofit: Retrofit): FeedApi =
         retrofit.create(FeedApi::class.java)
+
+    // MarketApi — kampüs içi ilan panosu, aynı gateway base URL.
+    @Provides
+    @Singleton
+    fun provideMarketApi(retrofit: Retrofit): MarketApi =
+        retrofit.create(MarketApi::class.java)
 
     // CoursewareApi — materyal/ödev/teslim, aynı gateway base URL.
     @Provides

@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.SpaceDashboard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -26,6 +27,7 @@ import com.bitirmeprojesi.universitynet.ui.home.HomeScreen
 import com.bitirmeprojesi.universitynet.ui.home.admin.dersler.DerslerScreen
 import com.bitirmeprojesi.universitynet.ui.home.admin.kullanicilar.KullanicilarScreen
 import com.bitirmeprojesi.universitynet.ui.home.admin.yapi.YapiScreen
+import com.bitirmeprojesi.universitynet.ui.market.MarketScreen
 
 /** Bir bottom-bar sekmesi (rota + etiket + ikon). */
 private data class AdminTab(val route: String, val label: String, val icon: ImageVector)
@@ -36,6 +38,7 @@ private val adminTabs = listOf(
     AdminTab("yapi", "Fakülteler", Icons.Outlined.AccountBalance),
     AdminTab("dersler", "Dersler", Icons.AutoMirrored.Outlined.MenuBook),
     AdminTab("kullanicilar", "Kullanıcılar", Icons.Outlined.Group),
+    AdminTab("pazar", "Pazar", Icons.Outlined.Storefront),
 )
 
 /**
@@ -79,6 +82,8 @@ fun AdminShell(onLoggedOut: () -> Unit) {
             composable("yapi") { YapiScreen() }
             composable("dersler") { DerslerScreen() }
             composable("kullanicilar") { KullanicilarScreen() }
+            // Admin ilan veremez; şikâyet edilen ilanı detaydan kaldırır.
+            composable("pazar") { MarketScreen() }
         }
     }
 }

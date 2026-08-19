@@ -8,6 +8,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PeopleAlt
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,14 +24,16 @@ import com.bitirmeprojesi.universitynet.ui.home.HomeScreen
 import com.bitirmeprojesi.universitynet.ui.messages.MessagesScreen
 import com.bitirmeprojesi.universitynet.ui.messages.MessagesViewModel
 import com.bitirmeprojesi.universitynet.ui.messages.PeopleScreen
+import com.bitirmeprojesi.universitynet.ui.market.MarketScreen
 import com.bitirmeprojesi.universitynet.ui.settings.AyarlarScreen
 
-// Eski UniNet öğretmen sekmeleri: Ana Sayfa · Sohbetler · Rehber · Verdiğim Dersler · Ayarlar.
+// Ana Sayfa · Sohbetler · Rehber · Verdiğim Dersler · Pazar · Ayarlar.
 private val TEACHER_TABS = listOf(
     BottomTab("Ana Sayfa", Icons.Filled.Home),
     BottomTab("Sohbetler", Icons.AutoMirrored.Filled.Chat),
     BottomTab("Rehber", Icons.Filled.PeopleAlt),
     BottomTab("Verdiğim Dersler", Icons.AutoMirrored.Filled.MenuBook),
+    BottomTab("Pazar", Icons.Filled.Storefront),
     BottomTab("Ayarlar", Icons.Filled.Settings),
 )
 
@@ -52,7 +55,10 @@ fun TeacherShell(onLoggedOut: () -> Unit) {
                 1 -> MessagesScreen(onLoggedOut = onLoggedOut, showLogout = false, viewModel = messagesVm)
                 2 -> PeopleScreen("Rehber", messagesVm) { selected = 1 }   // DM aç → Sohbetler'e geç
                 3 -> MyCoursesScreen("Verdiğim Dersler")
-                4 -> AyarlarScreen(onLoggedOut)
+                4 -> MarketScreen(onSaticiyaMesaj = { satici ->
+                        messagesVm.openDmWithId(satici) { selected = 1 }
+                    })
+                5 -> AyarlarScreen(onLoggedOut)
             }
         }
     }
