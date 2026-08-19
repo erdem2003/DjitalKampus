@@ -4,6 +4,7 @@ import com.bitirmeprojesi.universitynet.data.network.MeetingApi
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRowDto
 import com.bitirmeprojesi.universitynet.data.network.dto.JoinResponseDto
 import com.bitirmeprojesi.universitynet.data.network.dto.KickRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.CallCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SummaryContentDto
@@ -29,6 +30,18 @@ class MeetingRepository @Inject constructor(
 
     suspend fun listMeetings(courseId: String): Result<List<MeetingDto>> =
         call { api.listMeetings(it, courseId) }
+
+    /** DM/grup aramasını başlat (ya da sürene katıl — sunucu idempotent). */
+    suspend fun createCall(roomId: String, video: Boolean): Result<MeetingDto> =
+        call { api.createCall(it, CallCreateRequest(roomId, video)) }
+
+    /**
+     * Odada süren arama (yoksa null). 204/boş gövde HATA DEĞİL: sohbeti her açtığımızda
+     * soruyoruz ve odaların çoğunda arama olmayacak — hata saysaydık ekran sürekli
+     * kırmızı uyarı gösterirdi.
+     */
+    suspend fun activeCall(roomId: String): Result<MeetingDto?> =
+        call { api.activeCall(it, roomId).takeIf { r -> r.isSuccessful }?.body() }
 
     suspend fun getMeeting(id: String): Result<MeetingDto> = call { api.getMeeting(it, id) }
 

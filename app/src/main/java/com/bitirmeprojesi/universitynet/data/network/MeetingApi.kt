@@ -4,6 +4,7 @@ import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRowDto
 import com.bitirmeprojesi.universitynet.data.network.dto.JoinResponseDto
 import com.bitirmeprojesi.universitynet.data.network.dto.KickRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingCreateRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.CallCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SummaryDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SummaryUpdateRequest
@@ -37,6 +38,32 @@ interface MeetingApi {
         @Header("Authorization") bearer: String,
         @Body body: MeetingCreateRequest,
     ): MeetingDto
+
+    /**
+     * DM/grup aramasını başlatır.
+     *
+     * İDEMPOTENT ve bu, grup aramasına KATILMANIN da yolu: odada süren arama varsa
+     * sunucu yeni oda açmaz, mevcut aramayı döndürür. İkinci kişi "ara"ya bastığında
+     * aynı odaya girer — WhatsApp'ta grup araması böyle çalışır.
+     *
+     * Yol `meeting/calls` (ders için olan `meeting/meetings` DEĞİL): arama bir ders
+     * toplantısının altı değil, kardeş bir kavram.
+     */
+    @POST("meeting/calls")
+    suspend fun createCall(
+        @Header("Authorization") bearer: String,
+        @Body body: CallCreateRequest,
+    ): MeetingDto
+
+    /**
+     * Bu odada arama sürüyor mu? Sohbet başlığındaki "Aramaya katıl" şeridi için.
+     * Arama yoksa gövde `null` gelir (404 DEĞİL) — "arama yok" normal bir durum.
+     */
+    @GET("meeting/calls/active")
+    suspend fun activeCall(
+        @Header("Authorization") bearer: String,
+        @Query("room_id") roomId: String,
+    ): Response<MeetingDto>
 
     /** Dersin canlı + geçmiş oturumları (en yeni önce). */
     @GET("meeting/meetings")

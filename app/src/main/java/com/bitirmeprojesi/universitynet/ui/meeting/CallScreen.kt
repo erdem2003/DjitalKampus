@@ -78,6 +78,11 @@ fun CallScreen(viewModel: MeetingViewModel, onKapat: () -> Unit) {
                 Text(
                     when {
                         viewModel.baglaniyor -> "Bağlanıyor…"
+                        // Odadayım ama henüz yalnızım → karşı taraf açmadı. "1 katılımcı"
+                        // yazmak yanıltıcıydı: kullanıcı aramanın kurulduğunu sanıyordu.
+                        // Derste geçerli değil — orada tek başına olmak normal (öğretmen erken girer).
+                        viewModel.baglandi && toplanti?.aramaMi == true &&
+                            viewModel.katilimcilar.size <= 1 -> "Aranıyor…"
                         viewModel.baglandi -> "${viewModel.katilimcilar.size} katılımcı"
                         else -> "Bağlantı yok"
                     },

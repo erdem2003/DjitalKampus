@@ -36,6 +36,9 @@ class CallForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val baslik = intent?.getStringExtra(EXTRA_BASLIK) ?: "Canlı ders"
+        // Alt metin çağıranda belirleniyor: aynı servis hem canlı dersi hem
+        // kişisel aramayı taşıyor, "Canlı ders sürüyor" ikincisinde yanlış olurdu.
+        val alt = intent?.getStringExtra(EXTRA_ALT) ?: "Canlı ders sürüyor — dönmek için dokun"
         kanalKur()
 
         val dokun = android.app.PendingIntent.getActivity(
@@ -48,7 +51,7 @@ class CallForegroundService : Service() {
         val bildirim: Notification = NotificationCompat.Builder(this, KANAL)
             .setSmallIcon(R.drawable.ic_uninet_logo)
             .setContentTitle(baslik)
-            .setContentText("Canlı ders sürüyor — dönmek için dokun")
+            .setContentText(alt)
             .setOngoing(true)                                   // kullanıcı kaydırıp atamasın
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_LOW)       // ses/titreşim yok, sadece görünür
@@ -87,13 +90,19 @@ class CallForegroundService : Service() {
         private const val KANAL = "call"
         private const val BILDIRIM_ID = 4201
         private const val EXTRA_BASLIK = "baslik"
+        private const val EXTRA_ALT = "alt"
 
         /** Çağrı başlarken çağrılır. İzin eksikse sessizce geçer — çağrı yine çalışır,
          *  yalnız arka plana geçince kopabilir; kullanıcıyı hata ekranıyla durdurmayız. */
-        fun baslat(context: Context, baslik: String) {
+        fun baslat(
+            context: Context,
+            baslik: String,
+            alt: String = "Canlı ders sürüyor — dönmek için dokun",
+        ) {
             runCatching {
                 val i = Intent(context, CallForegroundService::class.java)
                     .putExtra(EXTRA_BASLIK, baslik)
+                    .putExtra(EXTRA_ALT, alt)
                 ContextCompat.startForegroundService(context, i)
             }
         }

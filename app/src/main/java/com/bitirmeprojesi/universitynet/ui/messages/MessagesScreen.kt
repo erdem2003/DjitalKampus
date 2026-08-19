@@ -42,6 +42,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
+import com.bitirmeprojesi.universitynet.ui.meeting.CallScreen
+import com.bitirmeprojesi.universitynet.ui.meeting.MeetingViewModel
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -140,6 +143,25 @@ fun MessagesScreen(
 ) {
     // Sekmeye her girişte oda listesi tazelenir (son mesaj + okunmamış sayısı güncel gelsin).
     LaunchedEffect(Unit) { viewModel.loadRooms() }
+
+    // ── Arama ekranı ─────────────────────────────────────────────────────────
+    // Ders ekranıyla AYNI ViewModel ve AYNI CallScreen kullanılıyor: LiveKit bağlantısı,
+    // katılımcı ızgarası, mikrofon/kamera düğmeleri kapsamdan bağımsız. İkinci bir arama
+    // ekranı yazmak o 190 satırı kopyalamak olurdu ve ikisi zamanla birbirinden kayardı.
+    //
+    // Çağrı varsa ekranın TAMAMINI alır — sohbet altta kalır ve kapanınca yerinde durur
+    // (canlı ders ekranındaki desenin aynısı).
+    val arama: MeetingViewModel = hiltViewModel()
+    arama.aktifToplanti?.let {
+        CallScreen(
+            viewModel = arama,
+            // Şeridi burada TAZELEMİYORUZ. Kapatma kararını (ikili aramayı bitir / gruptan
+            // yalnız ayrıl) `ayril()` veriyor ve şeridi de o güncelliyor. Buradan ayrıca
+            // sormak `/end` ile yarışıp ölü bir aramayı ekranda geri getiriyordu.
+            onKapat = {},
+        )
+        return
+    }
 
     val room = viewModel.selectedRoom
     when {
@@ -426,6 +448,15 @@ private fun ProfilKarti(viewModel: MessagesViewModel) {
 // ── Sohbet ───────────────────────────────────────────────────────────────────
 @Composable
 private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
+    // Aynı ViewModelStoreOwner → MessagesScreen'dekiyle AYNI örnek. Ayrı bir örnek
+    // olsaydı iki farklı çağrı durumu oluşur ve ekran hangisini çizeceğini bilemezdi.
+    val arama: MeetingViewModel = hiltViewModel()
+    // Oda değişince "burada arama sürüyor mu" diye sor — grup aramasına sonradan
+    // katılmanın tek yolu bu (arama başlarken uygulaması kapalı olan kişi push alır,
+    // açan kişi ise bu şeridi görür).
+    LaunchedEffect(room.id) {
+        if (room.type != "course") arama.odayiIzle(room.id) else arama.surenAramayiUnut()
+    }
     // Metin kutusu artık VM'de: @bahsetme algılaması ve alıntı/gönderim mantığı aynı yerde olsun
     // (ekranda kalsaydı VM bahsetme önerisini metne göre üretemezdi).
     val draft = viewModel.messageDraft
@@ -577,7 +608,18 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                     fontWeight = if (yaziyor || online) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
-            // Arama (F12) doğrudan düğmede — en sık kullanılan; gerisi ⋮ menüsünde.
+            // ── SESLİ / GÖRÜNTÜLÜ ARAMA ──────────────────────────────────────
+            // Ders odasında GÖSTERİLMEZ: canlı dersin kendi ekranı var ve orada kayıt,
+            // yoklama, özet gibi bambaşka bir akış işliyor.
+            if (room.type != "course") {
+                IconButton(onClick = { arama.aramaBaslat(room.id, video = false) }) {
+                    Icon(Icons.Filled.Call, contentDescription = "Sesli ara", tint = Brand)
+                }
+                IconButton(onClick = { arama.aramaBaslat(room.id, video = true) }) {
+                    Icon(Icons.Filled.Videocam, contentDescription = "Görüntülü ara", tint = Brand)
+                }
+            }
+            // Sohbet içinde metin arama (F12) — gerisi ⋮ menüsünde.
             IconButton(onClick = viewModel::openSearch) {
                 Icon(Icons.Filled.Search, contentDescription = "Sohbette ara",
                      tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -612,6 +654,13 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                     }
                 }
             }
+        }
+
+        // Odada arama SÜRÜYORSA katılma şeridi. Grup aramasına sonradan katılmanın
+        // tek yolu bu: arama başladığında uygulaması kapalı olan push alır, açık olan
+        // canlı olay alır, sohbeti sonradan açan ise burayı görür.
+        arama.surenArama?.let { a ->
+            OngoingCallBanner(onJoin = { arama.katil(a) })
         }
 
         // F17: sabitlenmiş mesaj şeridi — herkes aynısını görür; dokun → o mesaja zıpla.
@@ -761,6 +810,44 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
     ForwardDialog(viewModel)                                                 // ilet (forwarding null ise çizmez)
     if (viewModel.galleryOpen) MediaGalleryDialog(viewModel) { fullscreenId = it }
     if (viewModel.groupEditOpen) GroupEditDialog(viewModel)
+}
+
+/**
+ * Odada süren aramaya katılma şeridi.
+ *
+ * Ayrı bir "katıl" ucu YOK ve gerekmiyor: sunucudaki `POST /calls` idempotent olduğu
+ * için başlıktaki arama düğmesi de aynı odaya sokardı. Bu şerit yalnız görünürlük
+ * sağlıyor — "burada bir arama var" bilgisi sohbeti açan kişiye başka türlü ulaşmıyor.
+ */
+@Composable
+private fun OngoingCallBanner(onJoin: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF25D366).copy(alpha = 0.16f))   // WhatsApp yeşili tonu
+            .clickable { onJoin() }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Sesli mi görüntülü mü ayrımı YOK: kamera sunucuda tutulmuyor, kişi başına
+        // bir tercih (biri kamerasını açmışken diğeri kapalı olabilir). Katılan mikrofonla
+        // girer, isterse içeriden kamerayı açar.
+        Icon(
+            Icons.Filled.Call,
+            contentDescription = null,
+            tint = Color(0xFF128C7E),
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.size(10.dp))
+        Text(
+            "Arama sürüyor — katılmak için dokun",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
 }
 
 /** F17: sabitlenmiş mesaj şeridi. Sabitleme ODAYA ait → herkes aynısını görür. */

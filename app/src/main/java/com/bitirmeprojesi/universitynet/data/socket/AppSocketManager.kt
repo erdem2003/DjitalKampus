@@ -1,14 +1,19 @@
 package com.bitirmeprojesi.universitynet.data.socket
 
+import android.content.Context
 import com.bitirmeprojesi.universitynet.data.network.dto.FeedItemDto
+import com.bitirmeprojesi.universitynet.data.network.dto.CallEndedDto
+import com.bitirmeprojesi.universitynet.data.network.dto.CallStartedDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingStartedDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.ReactionDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
+import com.bitirmeprojesi.universitynet.data.push.PushNotifications
 import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
 import com.bitirmeprojesi.universitynet.di.NetworkModule
 import com.google.gson.Gson
 import com.google.gson.JsonElement
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +45,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class AppSocketManager @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val okHttp: OkHttpClient,
     private val gson: Gson,
     private val auth: AuthRepository,
@@ -86,6 +92,15 @@ class AppSocketManager @Inject constructor(
     // F13: grup adı/fotoğrafı değişti → güncel oda. Diğer üyelerin başlığı anında güncellensin.
     private val _roomUpdated = MutableSharedFlow<RoomDto>(extraBufferCapacity = 16)
     val roomUpdated: SharedFlow<RoomDto> = _roomUpdated.asSharedFlow()
+
+    /** DM/grup araması başladı (`rt:user:<id>`). Arayan bunu ALMAZ — sunucu onu eler. */
+    private val _callStarted = MutableSharedFlow<CallStartedDto>(extraBufferCapacity = 16)
+    val callStarted: SharedFlow<CallStartedDto> = _callStarted.asSharedFlow()
+
+    /** Arama bitti (`rt:user:<id>`). Şeridi kaldıran ekranlar bunu dinler; ÇALAN BİLDİRİMİ
+     *  ise burada, ekranlardan bağımsız susturuluyor (aşağıdaki nedene bak). */
+    private val _callEnded = MutableSharedFlow<CallEndedDto>(extraBufferCapacity = 16)
+    val callEnded: SharedFlow<CallEndedDto> = _callEnded.asSharedFlow()
 
     /** Taze token al → WS aç. Zaten aktifse hiçbir şey yapmaz.
      *  Girişli değilken (login ekranı) hiç denemez — yoksa her ön plana gelişte boşuna
@@ -168,6 +183,18 @@ class AppSocketManager @Inject constructor(
                     }
                     "meeting.started" -> env.data?.let {
                         _meetingStarted.tryEmit(gson.fromJson(it, MeetingStartedDto::class.java))
+                    }
+                    "call.started" -> env.data?.let {
+                        _callStarted.tryEmit(gson.fromJson(it, CallStartedDto::class.java))
+                    }
+                    "call.ended" -> env.data?.let {
+                        val olay = gson.fromJson(it, CallEndedDto::class.java)
+                        // Bildirimi EKRAN DEĞİL burası iptal ediyor: telefonu çalan kişi
+                        // çoğunlukla o sohbeti açmış olmaz (ana ekranda, başka sekmede...)
+                        // ve şeridi dinleyen ekran o an bileşimde yoksa zil susmazdı.
+                        // Bu sınıf @Singleton ve soket açık olduğu sürece yaşıyor.
+                        PushNotifications.cancelIncomingCall(appContext, olay.roomId)
+                        _callEnded.tryEmit(olay)
                     }
                 }
             }

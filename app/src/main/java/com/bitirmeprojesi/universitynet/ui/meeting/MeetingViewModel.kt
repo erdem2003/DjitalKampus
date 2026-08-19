@@ -11,6 +11,7 @@ import com.bitirmeprojesi.universitynet.data.network.dto.SummaryDto
 import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
 import com.bitirmeprojesi.universitynet.data.repository.DirectoryRepository
 import com.bitirmeprojesi.universitynet.data.repository.MeetingRepository
+import com.bitirmeprojesi.universitynet.data.socket.AppSocketManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -64,6 +65,7 @@ class MeetingViewModel @Inject constructor(
     private val repo: MeetingRepository,
     private val auth: AuthRepository,
     private val directory: DirectoryRepository,
+    private val socket: AppSocketManager,
 ) : ViewModel() {
 
     // ── Sunucu tarafı durum ──────────────────────────────────────────────────
@@ -306,18 +308,138 @@ class MeetingViewModel @Inject constructor(
         else -> "Bağlantı hatası. İnternetinizi kontrol edin."
     }
 
+    // ── ARAMA (DM / grup) ────────────────────────────────────────────────────
+    //
+    // NEDEN AYRI BİR ViewModel YOK: `katil()` zaten `MeetingDto` alıyor ve derse HİÇ
+    // bakmıyor — LiveKit bağlantısı, katılımcı ızgarası, mikrofon/kamera, token
+    // yenileme ve ön plan servisi kapsamdan bağımsız. İkinci bir ViewModel açmak aynı
+    // 190 satırı kopyalamak olurdu ve ikisi zamanla birbirinden kayardı. Kapsam farkı
+    // yalnız BAŞLATMA yolunda: ders `course_id` ile, arama `room_id` ile açılıyor.
+
+    /** Odada süren arama (varsa) — sohbet başlığındaki "Aramaya katıl" şeridi. */
+    var surenArama by mutableStateOf<MeetingDto?>(null); private set
+
+    /**
+     * DM/grup aramasını başlatır ve HEMEN katılır.
+     *
+     * Sunucu idempotent: odada arama sürüyorsa yeni oda açmaz, mevcut olanı döndürür →
+     * bu fonksiyon aynı zamanda "süren grup aramasına katıl"ın da yolu. Arayüzde iki
+     * ayrı düğme yapmaya gerek yok.
+     *
+     * `video=true` ise kamera AÇIK başlar; token her iki durumda da kameraya izinli
+     * olduğu için kullanıcı arama sırasında açıp kapatabilir.
+     */
+    fun aramaBaslat(roomId: String, video: Boolean) {
+        if (baglaniyor || baglandi) return          // zaten bir çağrıdayız
+        baglaniyor = true
+        cagriHatasi = null
+        viewModelScope.launch {
+            repo.createCall(roomId, video)
+                .onSuccess { arama ->
+                    baglaniyor = false               // katil() kendi bayrağını kuracak
+                    kameraAcik = video
+                    katil(arama)
+                }
+                .onFailure {
+                    cagriHatasi = hataMetni(it, arama = true)
+                    baglaniyor = false
+                }
+        }
+    }
+
+    /**
+     * Az önce KENDİM kapattığım aramanın id'si.
+     *
+     * NEDEN GEREKLİ: kapatınca iki istek YARIŞIYOR — biz `/end` atarken sohbet ekranı
+     * yeniden kurulup `GET /calls/active` soruyor. Sunucu `/end`'i henüz işlemediyse
+     * o cevap "arama sürüyor" der ve ekranda ÖLÜ bir aramaya katılma şeridi kalır
+     * (kullanıcı basar, 400 "bu arama sonlanmış" alır). Kimliği hatırlayıp bayat cevabı
+     * eliyoruz; id'ler benzersiz olduğu için bayrak sonsuza kadar durabilir.
+     */
+    private var kapattigimAramaId: String? = null
+
+    /** Sohbet açılırken "bu odada arama var mı" diye sorar. Hata KRİTİK DEĞİL:
+     *  şerit görünmez, kullanıcı yine "ara"ya basabilir. */
+    fun surenAramayiSor(roomId: String) {
+        viewModelScope.launch {
+            surenArama = repo.activeCall(roomId).getOrNull()
+                ?.takeIf { it.id != kapattigimAramaId }
+        }
+    }
+
+    fun surenAramayiUnut() {
+        aramaIzi?.cancel(); aramaIzi = null
+        surenArama = null
+    }
+
+    private var aramaIzi: Job? = null
+
+    /**
+     * Açık sohbet odasını izler: bir kez "arama var mı" diye sorar, sonra o odada arama
+     * BAŞLARSA şeridi anında gösterir.
+     *
+     * Olayın taşıdığı `meeting_id` ile yetinip DTO'yu elde uydurmuyoruz — şeride basılan
+     * `MeetingDto` aynı zamanda `katil()`'e giden nesne; eksik alanlarla kurulmuş bir kopya
+     * ileride sessizce yanlış davranırdı. Tek ek HTTP çağrısı bu güvenceye değer.
+     */
+    fun odayiIzle(roomId: String) {
+        surenAramayiSor(roomId)
+        aramaIzi?.cancel()
+        aramaIzi = viewModelScope.launch {
+            // İki akış da AYNI işte: şeridi gerçeğe yaklaştırmak. Tek `launch` içinde art
+            // arda toplasaydık ilki sonsuz olduğu için ikincisi hiç başlamazdı.
+            launch {
+                socket.callStarted.collect { olay ->
+                    if (olay.roomId == roomId) surenAramayiSor(roomId)
+                }
+            }
+            launch {
+                // Arama bitti: şerit ANINDA kalksın. Sunucuya tekrar sormuyoruz — cevap
+                // zaten "yok" olacak, bir tur beklemenin tek etkisi şeridin bir an daha
+                // ekranda kalması olurdu. (Çalan bildirimi AppSocketManager susturuyor;
+                // o iş ekranın bileşimde olmasına bağlı olamaz.)
+                socket.callEnded.collect { olay ->
+                    if (olay.roomId == roomId) surenArama = null
+                }
+            }
+        }
+    }
+
     // ── LiveKit: odaya bağlan ────────────────────────────────────────────────
+
+    /**
+     * Bağlanma NESLİ — "kapat"a bağlanırken basıldığında yolda olan `katil()`'i iptal eder.
+     *
+     * NEDEN VAR (cihazda yaşandı: "kapata basıyorum arama kapanmıyor"): `katil()` uzun bir
+     * askıya alınan zincir (join → LiveKit.create → connect). Kullanıcı bu sırada kapatınca
+     * `temizle()` her şeyi kapatıyor, AMA zincir kaldığı yerden devam edip `baglandi = true`
+     * yazıyor, ön plan bildirimini açıyor ve token yenileme döngüsünü başlatıyordu. Sonuç:
+     * ekran kapalı ama mikrofon açık, bildirim ekranda ve `baglandi` sonsuza dek true
+     * kaldığı için `if (baglaniyor || baglandi) return` yüzünden bir daha HİÇ arama
+     * başlatılamıyordu. `temizle()` nesli ilerletiyor; zincir her askı noktasından sonra
+     * "hâlâ ben miyim" diye bakıyor.
+     */
+    private var nesil = 0
+
     fun katil(meeting: MeetingDto) {
         if (baglaniyor || baglandi) return
+        val benimNesil = ++nesil
         aktifToplanti = meeting
         baglaniyor = true
         cagriHatasi = null
 
         viewModelScope.launch {
             val paket = repo.join(meeting.id).getOrElse {
-                cagriHatasi = hataMetni(it); baglaniyor = false; aktifToplanti = null
+                if (benimNesil != nesil) return@launch
+                cagriHatasi = hataMetni(it, meeting.aramaMi)
+                baglaniyor = false; aktifToplanti = null
+                // Aramaya katılırken 400/404 aldıysak şerit BAYAT demektir: arama biteli
+                // en fazla bir dakika olmuş (boş oda 30 sn'de kapanıyor, uzlaştırıcı satırı
+                // 'ended' yapıyor). Şeridi bırakırsak kullanıcı tekrar tekrar dener.
+                if (meeting.aramaMi) surenArama = null
                 return@launch
             }
+            if (benimNesil != nesil) return@launch      // token alınırken kapatıldı
             kameraYayinlayabilir = paket.canPublishVideo
             adlariYukle()
 
@@ -325,21 +447,49 @@ class MeetingViewModel @Inject constructor(
                 appContext = appContext,
                 options = RoomOptions(adaptiveStream = true, dynacast = true),
             )
+            // Oda kurulduktan sonra kapatıldıysa BİZ serbest bırakmalıyız: `temizle()` o an
+            // `room`'u null gördüğü için bu nesneden haberi yok, sızardı.
+            if (benimNesil != nesil) {
+                runCatching { r.release() }
+                return@launch
+            }
             room = r
             olaylariDinle(r)
 
             try {
                 r.connect(paket.url, paket.token)
+                // EN KRİTİK KONTROL: `connect` saniyeler sürebilir ve kullanıcı çoğunlukla
+                // tam burada kapatıyor (karşı taraf açmayınca). Devam etseydik `temizle()`
+                // sonrası mikrofonu yeniden açıp bildirimi geri getirirdik.
+                if (benimNesil != nesil) {
+                    runCatching { r.disconnect() }
+                    runCatching { r.release() }
+                    return@launch
+                }
                 r.localParticipant.setMicrophoneEnabled(mikrofonAcik)
                 baglandi = true
-                CallForegroundService.baslat(appContext, meeting.title)
+                CallForegroundService.baslat(
+                    appContext,
+                    meeting.title,
+                    if (meeting.aramaMi) "Arama sürüyor — dönmek için dokun"
+                    else "Canlı ders sürüyor — dönmek için dokun",
+                )
+                // Görüntülü arama isteniyorsa kamerayı bağlantıdan SONRA aç:
+                // `connect`'ten önce açmak LiveKit'te yayıncı oluşmadığı için sessizce
+                // yutulur ve kamera hiç açılmaz.
+                if (kameraAcik && paket.canPublishVideo) {
+                    runCatching { r.localParticipant.setCameraEnabled(true) }
+                }
                 tokenYenilemeDongusu(meeting.id, paket.expiresIn)
                 katilimcilariTazele(r)
             } catch (t: Throwable) {
-                cagriHatasi = "Derse bağlanılamadı: ${t.message ?: "bilinmeyen hata"}"
+                if (benimNesil != nesil) return@launch
+                cagriHatasi = (if (meeting.aramaMi) "Aramaya bağlanılamadı: "
+                               else "Derse bağlanılamadı: ") + (t.message ?: "bilinmeyen hata")
                 temizle()
             } finally {
-                baglaniyor = false
+                // Nesil değiştiyse `baglaniyor` artık BAŞKA bir çağrının durumu — dokunma.
+                if (benimNesil == nesil) baglaniyor = false
             }
         }
     }
@@ -363,9 +513,53 @@ class MeetingViewModel @Inject constructor(
         }
     }
 
-    /** Çağrıdan çık. Dersi BİTİRMEZ — ders öğretmen `/end` diyene kadar sürer. */
+    /**
+     * Kapat düğmesi. DERSTE yalnız ayrılır (ders, öğretmen `/end` diyene kadar sürer);
+     * ARAMADA WhatsApp kuralı işler.
+     *
+     * KURAL — "ben çıkınca odada 2 kişiden az kalıyorsa arama BİTER":
+     *   • İkili arama (2 kişi) → 1 kişi kalırdı. Karşı taraf boş odada tek başına
+     *     bekleyecekti; aramayı ikimiz için de kapat.
+     *   • Henüz kimse açmadıysa (odada yalnızım) → giden aramayı İPTAL et. Karşı tarafın
+     *     "gelen arama" şeridi ve zili böylece anlamsız hâle gelmeden düşer.
+     *   • Grup araması 3+ kişi → yalnız ben ayrılırım, kalanlar konuşmaya devam eder.
+     *     Son iki kişiden biri çıkınca yukarıdaki kural yine devreye girer.
+     *
+     * NEDEN SUNUCUYA HABER VERİYORUZ: LiveKit odası kendiliğinden ancak `empty_timeout`
+     * dolunca kapanıyor ve `meetings` satırı o zamana kadar `live` kalıyor. Yani kapattıktan
+     * sonra sohbette "Aramaya katıl" şeridi durmaya devam ediyor ve karşı taraf bitmiş bir
+     * aramanın içinde kalıyordu — kullanıcının gördüğü "arama kapanmıyor" davranışı buydu.
+     * `/end` DB satırını kapatıp LiveKit odasını SİLİYOR → karşı taraf `RoomEvent.Disconnected`
+     * alıp ekranı kendiliğinden kapatıyor.
+     */
     fun ayril() {
+        val toplanti = aktifToplanti
+        // `katilimcilar` BENİ de sayıyor → çıkınca kalan = boyut - 1.
+        // Bağlantı daha kurulmadıysa liste boştur; negatife düşmesin diye taban 0.
+        val kalan = (katilimcilar.size - 1).coerceAtLeast(0)
+
         temizle()
+
+        if (toplanti == null || !toplanti.aramaMi) return
+        if (kalan < 2) aramayiBitir(toplanti) else toplanti.roomId?.let { surenAramayiSor(it) }
+    }
+
+    /**
+     * Aramayı HERKES için bitirir.
+     *
+     * Şeridi beklemeden kaldırıyoruz: istek dönene kadar ekranda "Aramaya katıl" durursa
+     * kullanıcı kapattığı aramaya geri basar. Başarısız olursak sunucuya yeniden soruyoruz —
+     * gerçek her zaman orada, biz yalnız tahmini gösteriyoruz.
+     */
+    private fun aramayiBitir(toplanti: MeetingDto) {
+        kapattigimAramaId = toplanti.id
+        surenArama = null
+        viewModelScope.launch {
+            repo.endMeeting(toplanti.id).onFailure {
+                kapattigimAramaId = null
+                toplanti.roomId?.let { oda -> surenAramayiSor(oda) }
+            }
+        }
     }
 
     private fun olaylariDinle(r: Room) {
@@ -456,10 +650,21 @@ class MeetingViewModel @Inject constructor(
     }
 
     private fun temizle() {
+        // İLK İŞ: nesli ilerlet. Yolda bir `katil()` varsa (bağlanma sürerken kapatıldı)
+        // bundan sonraki her adımında kendini iptal edilmiş sayacak — yoksa temizlediğimiz
+        // her şeyi arkamızdan geri kuruyordu.
+        nesil++
         yenilemeIsi?.cancel(); yenilemeIsi = null
         olayIsi?.cancel(); olayIsi = null
-        runCatching { room?.disconnect() }
+        // Önce alanı boşalt, sonra kapat: kapatma sırasında gelen bir olay yeniden
+        // `room`'a uzanmasın.
+        val r = room
         room = null
+        runCatching { r?.disconnect() }
+        // `disconnect` bağlantıyı keser ama nesneyi bırakmaz. Her çağrı YENİ bir Room
+        // ürettiği için serbest bırakmazsak ses aygıtı ve EGL bağlamı sızar; birkaç
+        // aramadan sonra görüntü hiç çizilmez olur.
+        runCatching { r?.release() }
         baglandi = false
         baglaniyor = false
         katilimcilar = emptyList()
@@ -502,12 +707,21 @@ class MeetingViewModel @Inject constructor(
     private fun kisaAd(id: String?): String =
         if (id.isNullOrBlank()) "Katılımcı" else "Katılımcı " + id.take(4)
 
-    private fun hataMetni(t: Throwable): String {
-        val kod = (t as? retrofit2.HttpException)?.code()
-        return when (kod) {
-            403 -> "Bu dersin canlı oturumu için yetkiniz yok."
-            404 -> "Ders bulunamadı."
-            400 -> "Bu ders sonlanmış."
+    /**
+     * Aynı HTTP kodu iki kapsamda BAŞKA şey anlatıyor: derste 403 "bu dersin üyesi
+     * değilsin", aramada "bu sohbetin üyesi değilsin". Tek metin seçseydik kullanıcının
+     * yarısına yanlış sebep gösterirdik — bayrak bu yüzden var.
+     */
+    private fun hataMetni(t: Throwable, arama: Boolean = false): String {
+        return when ((t as? retrofit2.HttpException)?.code()) {
+            403 -> if (arama) "Bu sohbetin üyesi değilsiniz."
+                   else "Bu dersin canlı oturumu için yetkiniz yok."
+            404 -> if (arama) "Arama bulunamadı." else "Ders bulunamadı."
+            400 -> if (arama) "Bu arama sonlanmış." else "Bu ders sonlanmış."
+            // Yalnız arama yolunda görülür: sunucu messaging'e ulaşamayınca oda üyeliğini
+            // doğrulayamıyor ve aramayı REDDEDİYOR (fail closed). "Yetkiniz yok" demek
+            // yanlış olurdu — sorun yetki değil, geçici erişilemezlik.
+            503 -> "Sohbet servisine ulaşılamadı, birazdan tekrar deneyin."
             else -> "Bağlantı hatası. İnternetinizi kontrol edin."
         }
     }

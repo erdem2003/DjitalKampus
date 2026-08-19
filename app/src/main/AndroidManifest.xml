@@ -12,6 +12,10 @@
     <!-- FCM push bildirimi göster (Android 13+ çalışma anında istenir) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Gelen arama bildirimi titreşir. Kanalın vibrationPattern'i bu izin olmadan
+         sessizce yok sayılır (hata vermez) - aramanın kaçırılma riski yükselirdi. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!-- CANLI DERS (Faz 7) — çağrı ekrandan çıkınca ölmesin diye ön plan servisi.
          Android 14 (API 34) itibarıyla ön plan servisinin TÜRÜ bildirilmek ZORUNDA;
          mikrofon/kamera türü için ayrıca bu iki izin gerekiyor. Eksik olursa servis

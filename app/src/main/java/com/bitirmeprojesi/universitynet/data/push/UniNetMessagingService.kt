@@ -42,7 +42,17 @@ class UniNetMessagingService : FirebaseMessagingService() {
             // Aynı sohbetten gelen art arda mesajlar tek bildirimde toplansın (yığılmasın).
             // Mesaj dışındaki türlerde gruplama türe göre: 3 duyuru = 3 ayrı satır olmasın.
             val grup = data["room_id"] ?: data["type"]
-            PushNotifications.show(this@UniNetMessagingService, icerik.title, icerik.body, grup)
+            // Arama AYRI yol: zil çalan kanal, CATEGORY_CALL ve zaman aşımı. Bildirimin
+            // kimliğini artık PushNotifications oda id'sinden türetiyor ("arama-<oda>") —
+            // aynı odadan ikinci arama yeni satır açmaz, sohbetin MESAJ bildirimiyle de
+            // çakışmaz, ve arayan kapattığında AYNI kimlikle iptal edilebilir.
+            if (data["type"] == "call.started") {
+                PushNotifications.showIncomingCall(
+                    this@UniNetMessagingService, icerik.title, icerik.body, data["room_id"],
+                )
+            } else {
+                PushNotifications.show(this@UniNetMessagingService, icerik.title, icerik.body, grup)
+            }
         }
     }
 }

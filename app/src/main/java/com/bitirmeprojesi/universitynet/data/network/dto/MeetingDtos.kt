@@ -23,7 +23,19 @@ import com.google.gson.annotations.SerializedName
  */
 data class MeetingDto(
     val id: String,
-    @SerializedName("course_id") val courseId: String,
+    /**
+     * KAPSAM — aynı sunucu tablosu hem dersi hem kişisel aramayı taşıyor:
+     *   "course" → courseId dolu, roomId null   (canlı ders)
+     *   "room"   → roomId dolu, courseId null   (DM/grup araması)
+     *
+     * Alan gelmezse "course" varsayılıyor: eski sunucu sürümüne karşı geriye uyum.
+     */
+    @SerializedName("scope_type") val scopeType: String = "course",
+    /** messaging odası (DM ya da grup). Ders toplantısında null. */
+    @SerializedName("room_id") val roomId: String? = null,
+    // ARAMADA NULL — nullable olmasaydı Gson null'ı sessizce geçirir, ilk okuyan
+    // satır NullPointerException ile patlardı (Kotlin non-null sözü tutulmaz).
+    @SerializedName("course_id") val courseId: String? = null,
     val title: String,
     @SerializedName("room_name") val roomName: String,
     @SerializedName("created_by") val createdBy: String,
@@ -38,7 +50,25 @@ data class MeetingDto(
     @SerializedName("recording_enabled") val recordingEnabled: Boolean = false,
 ) {
     val acikMi: Boolean get() = status == "live" || status == "starting"
+
+    /** Kişisel arama mı (DM/grup) — ders mi. Arayüz metinleri buna göre değişiyor. */
+    val aramaMi: Boolean get() = scopeType == "room"
 }
+
+/**
+ * DM/grup araması başlatma isteği.
+ *
+ * `courseId` YOK ve bu kapsam farkının ta kendisi: aramanın yetkisi derse değil
+ * messaging'deki ODA ÜYELİĞİNE dayanıyor — sunucu odayı messaging'e sorup doğruluyor.
+ *
+ * `video`: kamera AÇIK mı başlasın. Token her iki durumda da kamera yayınına izin
+ * veriyor (arama sırasında açıp kapatmak mümkün olsun); bu alan yalnız başlangıç
+ * durumunu söylüyor.
+ */
+data class CallCreateRequest(
+    @SerializedName("room_id") val roomId: String,
+    val video: Boolean = false,
+)
 
 data class MeetingCreateRequest(
     @SerializedName("course_id") val courseId: String,
@@ -157,4 +187,32 @@ data class MeetingStartedDto(
     @SerializedName("meeting_id") val meetingId: String,
     @SerializedName("course_id") val courseId: String,
     val title: String? = null,
+)
+
+/**
+ * `rt:user:<id>` → "seni arıyorlar" zarfının `data` kısmı.
+ *
+ * Push'la AYNI olayın efemer ikizi ve ikisi bilerek ayrı yollardan gidiyor: soket yalnız
+ * uygulama ÖNPLANDAYKEN açık (arka planda bilerek kapatılıyor, yoksa sunucu kullanıcıyı
+ * çevrimiçi sanıp push'u bastırırdı), push ise her zaman gidiyor. Yani "uygulama açık" ve
+ * "uygulama kapalı" durumlarını iki farklı mekanizma karşılıyor, çakışmadan.
+ */
+data class CallStartedDto(
+    @SerializedName("meeting_id") val meetingId: String,
+    @SerializedName("room_id") val roomId: String,
+    val title: String? = null,
+    @SerializedName("caller_id") val callerId: String? = null,
+)
+
+/**
+ * `rt:user:<id>` → "arama bitti" zarfının `data` kısmı. [CallStartedDto]'nun simetriği.
+ *
+ * NEDEN AYRI BİR OLAY GEREKİYOR: aramayı kapatan kişi LiveKit odasını sildiriyor, yani
+ * ODADAKİLER zaten bağlantı kopması olarak öğreniyor. Ama odaya HİÇ girmemiş olan —
+ * telefonu çalan, henüz açmamış kişi — LiveKit'ten hiçbir şey duymaz: zil çalmaya,
+ * "Aramaya katıl" şeridi durmaya devam ederdi.
+ */
+data class CallEndedDto(
+    @SerializedName("meeting_id") val meetingId: String,
+    @SerializedName("room_id") val roomId: String,
 )

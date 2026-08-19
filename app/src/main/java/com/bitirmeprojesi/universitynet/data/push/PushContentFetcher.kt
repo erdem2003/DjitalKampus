@@ -27,6 +27,9 @@ class PushContentFetcher @Inject constructor(
         val tur = data["type"]
         return when (tur) {
             "message.sent" -> mesajIcerigi(data["room_id"]) ?: genel(tur)
+            // Aramanın zil listesinde SATIRI YOK (push-only) → `bildirimIcerigi` denemeye
+            // bile gerek yok; ad `rooms/my`'den geliyor.
+            "call.started" -> aramaIcerigi(data["room_id"]) ?: genel(tur)
             else -> bildirimIcerigi(tur) ?: genel(tur)
         }
     }
@@ -59,6 +62,26 @@ class PushContentFetcher @Inject constructor(
     }
 
     /**
+     * Gelen arama: kim/hangi grup arıyor.
+     *
+     * Arayanın adı ve oda adı FCM'e GİTMİYOR (KVKK) — gelen tek şey `room_id`. Adı
+     * `rooms/my`'den çözüyoruz; DM'de karşı tarafın adı zaten oda satırında var.
+     *
+     * DM'de "kim aradığı" belli, grupta değil: grup aramasında arayanın kim olduğunu
+     * yazmıyoruz çünkü `rooms/my` bunu taşımıyor ve yalnız bir isim uğruna ikinci bir
+     * çağrı yapmak zil çalarken en kötü zamanda gecikme demek olurdu.
+     */
+    private suspend fun aramaIcerigi(roomId: String?): PushIcerik? {
+        if (roomId.isNullOrBlank()) return null
+        val oda = messaging.myRooms().getOrNull()?.firstOrNull { it.id == roomId } ?: return null
+        return when {
+            oda.type == "dm" -> PushIcerik(oda.peerName ?: "Gelen arama", "Sizi arıyor")
+            oda.name.isNotBlank() -> PushIcerik(oda.name, "Grup araması")
+            else -> PushIcerik("Gelen arama", "Grup araması")
+        }
+    }
+
+    /**
      * Ödev / materyal / feed: bunların kalıcı bir bildirim satırı VAR (zil listesi) →
      * en yeni okunmamışı çekip başlığını gösteririz. Satır yoksa (yarış) genel metne düşeriz.
      */
@@ -81,6 +104,7 @@ class PushContentFetcher @Inject constructor(
             // çekiyor. Bu yalnız o çekim başarısız olursa görünen yedek metin.
             "meeting.started" -> "Canlı ders başladı"
             "meeting.summarized" -> "Ders özeti hazır"
+            "call.started" -> "Gelen arama"
             else -> "Yeni bildirim"
         },
         "Görüntülemek için dokunun",
