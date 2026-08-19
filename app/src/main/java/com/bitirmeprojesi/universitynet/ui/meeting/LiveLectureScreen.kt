@@ -49,7 +49,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRowDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MyCourseDto
@@ -62,7 +61,7 @@ import com.bitirmeprojesi.universitynet.data.network.dto.MyCourseDto
  * NE YAPIYOR:
  *   • açık oturum varsa büyük "Katıl" kartı, yoksa öğretmene "Dersi başlat"
  *   • geçmiş oturumların listesi (öğretmene yoklama düğmesiyle)
- *   • çağrı başlayınca ekranın yerini `CallScreen` alır
+ *   • çağrı başlayınca ekranı uygulamanın kökündeki `AramaKatmani` kaplar
  *
  * İZİNLER BURADA İSTENİYOR, çağrı ekranında değil. Sebep: mikrofon izni reddedilirse
  * kullanıcının bunu ÇAĞRIYA GİRMEDEN öğrenmesi gerekir — yarı açılmış bir çağrı ekranında
@@ -72,15 +71,15 @@ import com.bitirmeprojesi.universitynet.data.network.dto.MyCourseDto
 fun LiveLectureScreen(
     course: MyCourseDto,
     onBack: () -> Unit,
-    viewModel: MeetingViewModel = hiltViewModel(),
+    // Kök çağrı katmanıyla AYNI örnek (Activity kapsamlı) — ders başlatınca çağrı bu
+    // örnekte kurulur, ekranı çizen katman aynı örneğe bakmalı.
+    viewModel: MeetingViewModel = aramaViewModel(),
 ) {
     LaunchedEffect(course.id) { viewModel.load(course.id) }
 
-    // Çağrı sürüyorsa ekranın tamamını o alır.
-    if (viewModel.aktifToplanti != null) {
-        CallScreen(viewModel = viewModel, onKapat = { viewModel.load(course.id) })
-        return
-    }
+    // ÇAĞRI EKRANI ARTIK BURADA DEĞİL: uygulamanın kökündeki `AramaKatmani` çiziyor.
+    // Böylece ders çağrısı da küçültülüp altta uygulama kullanılabiliyor ve aynı ekran
+    // iki yerde yeniden çizilmiyor.
 
     // Özet de öyle: diyalog DEĞİL tam ekran, çünkü öğretmen burada uzun metin
     // düzenliyor — dar bir diyalogda klavye açılınca alan kalmazdı.

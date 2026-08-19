@@ -1,9 +1,13 @@
 package com.bitirmeprojesi.universitynet.ui.meeting
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bitirmeprojesi.universitynet.data.meeting.CallForegroundService
+import com.bitirmeprojesi.universitynet.data.meeting.GelenArama
+import com.bitirmeprojesi.universitynet.data.meeting.GelenAramaMerkezi
+import com.bitirmeprojesi.universitynet.data.meeting.KabulIstegi
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRowDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SummaryContentDto
@@ -25,7 +29,11 @@ import io.livekit.android.events.RoomEvent
 import io.livekit.android.events.collect
 import io.livekit.android.room.Room
 import io.livekit.android.room.participant.Participant
+import io.livekit.android.room.track.CameraPosition
+import io.livekit.android.room.track.LocalVideoTrack
+import io.livekit.android.room.track.Track
 import io.livekit.android.room.track.VideoTrack
+import com.twilio.audioswitch.AudioDevice
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -66,6 +74,7 @@ class MeetingViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val directory: DirectoryRepository,
     private val socket: AppSocketManager,
+    private val gelenAramaMerkezi: GelenAramaMerkezi,
 ) : ViewModel() {
 
     // ── Sunucu tarafı durum ──────────────────────────────────────────────────
@@ -96,6 +105,31 @@ class MeetingViewModel @Inject constructor(
 
     /** Ekranda çizilecek katılımcılar (ben dahil). Her olayda yeniden hesaplanır. */
     var katilimcilar by mutableStateOf<List<KatilimciUi>>(emptyList()); private set
+
+    /** Hoparlör mü ahize mi. Varsayılan görüntülüde hoparlör, seslide ahize (WhatsApp). */
+    var hoparlorAcik by mutableStateOf(false); private set
+
+    /** Ön kamera mı arka kamera mı. Yalnız gösterge — asıl durum LiveKit izinde. */
+    var onKamera by mutableStateOf(true); private set
+
+    /**
+     * Çağrı KÜÇÜLTÜLDÜ: ekran gizli, çağrı sürüyor, altta uygulama kullanılabilir.
+     *
+     * NEDEN ViewModel'DE: ekran bileşimden çıkıyor, `remember` ile tutulsaydı küçültür
+     * küçültmez unutulurdu. `temizle()` bunu SIFIRLAMAK zorunda — yoksa bir sonraki
+     * arama küçültülmüş başlar ve kullanıcı çağrı ekranını hiç göremez.
+     */
+    var kucultuldu by mutableStateOf(false); private set
+
+    /**
+     * Süre sayacının ÇIPASI (`elapsedRealtime`, duvar saati DEĞİL).
+     *
+     * `currentTimeMillis` kullanılsaydı NTP düzeltmesi ya da saat dilimi değişimi sayacı
+     * zıplatır, hatta GERİ saydırırdı. Yalnız çıpa burada; saniyeleri sayan döngü ekranda
+     * ve AYRI bir composable'da — VM'de tutulsaydı saniyede bir TÜM çağrı ekranı
+     * (video kutuları dâhil) yeniden çizilirdi.
+     */
+    var baglanmaAni by mutableStateOf<Long?>(null); private set
 
     /**
      * user_id → görünen ad. Rehberden (identity `/users/directory`) BİR KEZ çekilir.
@@ -358,6 +392,57 @@ class MeetingViewModel @Inject constructor(
      */
     private var kapattigimAramaId: String? = null
 
+    // ── GELEN ARAMA (çalan telefon) ──────────────────────────────────────────
+    //
+    // Durumun SAHİBİ `GelenAramaMerkezi` (bkz. oradaki KDoc: zil ekranın bileşimde
+    // olmasına bağlanamaz). Burada yalnız AYNALANIYOR — ekran tek bir muhatapla
+    // (ViewModel) konuşsun, data katmanındaki singleton'a doğrudan uzanmasın.
+    // Alttaki alanlar `mutableStateOf` olduğu için buradan okumak da recomposition
+    // tetikler; getter araya girse de Compose asıl state okumasını görür.
+
+    val gelenArama: GelenArama? get() = gelenAramaMerkezi.gelenArama
+    val bekleyenKabul: KabulIstegi? get() = gelenAramaMerkezi.bekleyenKabul
+
+    /** Kabul → bağlanana kadar geçen kısa an. Ekran bu sırada boş kalmasın. */
+    var kabulEdiliyor by mutableStateOf(false); private set
+
+    fun gelenAramayiReddet() = gelenAramaMerkezi.reddet()
+
+    fun gelenAramayiKabulEt() {
+        val arama = gelenAramaMerkezi.gelenArama ?: return
+        gelenAramaMerkezi.kabulEdildi()
+        aramayaKatil(arama.meetingId, arama.roomId)
+    }
+
+    /**
+     * Kabul edilen aramaya bağlan — çalan ekrandan ya da BİLDİRİMDEN.
+     *
+     * NEDEN ÖNCE SUNUCUYA SORUYORUZ: elimizde yalnız id'ler var. `MeetingDto`'yu elde
+     * uydurmak (`odayiIzle` KDoc'undaki aynı gerekçe) eksik alanlarla ilerlemek olurdu;
+     * ayrıca arama bu arada bitmiş olabilir — bildirim ekranda dururken arayan kapatmış
+     * olabilir. Sunucu "yok" derse kullanıcıya sessizlik değil net bir metin gösteriyoruz.
+     */
+    fun aramayaKatil(meetingId: String?, roomId: String?) {
+        if (baglaniyor || baglandi || kabulEdiliyor) return
+        kabulEdiliyor = true
+        viewModelScope.launch {
+            val dto = when {
+                !meetingId.isNullOrBlank() -> repo.getMeeting(meetingId).getOrNull()
+                !roomId.isNullOrBlank() -> repo.activeCall(roomId).getOrNull()
+                else -> null
+            }
+            kabulEdiliyor = false
+            if (dto == null || !dto.acikMi) {
+                cagriHatasi = "Bu arama sonlandı."
+                return@launch
+            }
+            kameraAcik = dto.video && dto.aramaMi
+            katil(dto)
+        }
+    }
+
+    fun kabulIstegiTuketildi() = gelenAramaMerkezi.kabulIstegiTuketildi()
+
     /** Sohbet açılırken "bu odada arama var mı" diye sorar. Hata KRİTİK DEĞİL:
      *  şerit görünmez, kullanıcı yine "ara"ya basabilir. */
     fun surenAramayiSor(roomId: String) {
@@ -426,7 +511,9 @@ class MeetingViewModel @Inject constructor(
         val benimNesil = ++nesil
         aktifToplanti = meeting
         baglaniyor = true
+        kucultuldu = false          // yeni çağrı her zaman TAM EKRAN başlar
         cagriHatasi = null
+        mesguluBildir()
 
         viewModelScope.launch {
             val paket = repo.join(meeting.id).getOrElse {
@@ -468,6 +555,13 @@ class MeetingViewModel @Inject constructor(
                 }
                 r.localParticipant.setMicrophoneEnabled(mikrofonAcik)
                 baglandi = true
+                baglanmaAni = SystemClock.elapsedRealtime()
+                mesguluBildir()
+                // Ses yönlendirmesi bağlantıdan SONRA: `audioSwitchHandler` `connect()`
+                // öncesi null. Görüntülüde hoparlör, seslide ahize (WhatsApp davranışı).
+                // Derste hep hoparlör (öğretmeni dinliyoruz); aramada görüntülüyse hoparlör,
+                // sesliyse ahize — telefonu kulağına götüren kullanıcı beklediğini duysun.
+                sesYolunuUygula(r, !meeting.aramaMi || kameraAcik)
                 CallForegroundService.baslat(
                     appContext,
                     meeting.title,
@@ -512,6 +606,46 @@ class MeetingViewModel @Inject constructor(
                 .onFailure { kameraAcik = !kameraAcik }
         }
     }
+
+    /**
+     * Ön ↔ arka kamera.
+     *
+     * `setCameraEnabled(false)` + `true` ile YAPILMAZ: o yeni bir `LocalVideoTrack`
+     * üretir, ekrandaki `key(video)` tetiklenir ve renderer baştan kurulur → kullanıcı
+     * her geçişte siyah bir kare görür. `switchCamera` aynı iz üstünde yalnız capturer'ı
+     * değiştiriyor, iz nesnesi aynı kalıyor.
+     */
+    fun kamerayiCevir() {
+        val iz = yerelKameraIzi() ?: return
+        val hedef = if (onKamera) CameraPosition.BACK else CameraPosition.FRONT
+        runCatching { iz.switchCamera(position = hedef) }
+            .onSuccess { onKamera = !onKamera }
+    }
+
+    private fun yerelKameraIzi(): LocalVideoTrack? =
+        room?.localParticipant?.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
+
+    /** Hoparlör ↔ ahize. LiveKit'in kendi ses yönlendiricisi üzerinden — doğrudan
+     *  `AudioManager`'a dokunmak onunla çakışır ve yönlendirme rastgele geri döner. */
+    fun hoparloruDegistir() {
+        val r = room ?: return
+        sesYolunuUygula(r, !hoparlorAcik)
+    }
+
+    private fun sesYolunuUygula(r: Room, hoparlor: Boolean) {
+        val yonlendirici = r.audioSwitchHandler ?: return
+        // Cihazı ELDEN ÜRETMİYORUZ, mevcut listeden seçiyoruz: yönlendirici kendi
+        // bulduğu örneklerle çalışıyor, dışarıdan kurulmuş eşdeğer bir nesne
+        // eşleşmeyebilir. Ahize yoksa (tablet) sessizce hoparlörde kalır.
+        val cihaz = yonlendirici.availableAudioDevices.firstOrNull {
+            if (hoparlor) it is AudioDevice.Speakerphone else it is AudioDevice.Earpiece
+        } ?: return
+        runCatching { yonlendirici.selectDevice(cihaz) }.onSuccess { hoparlorAcik = hoparlor }
+    }
+
+    /** Çağrıyı küçült / geri büyüt. Çağrı SÜRER — yalnız ekran gizlenir. */
+    fun kucult() { kucultuldu = true }
+    fun buyut() { kucultuldu = false }
 
     /**
      * Kapat düğmesi. DERSTE yalnız ayrılır (ders, öğretmen `/end` diyene kadar sürer);
@@ -670,7 +804,42 @@ class MeetingViewModel @Inject constructor(
         katilimcilar = emptyList()
         aktifToplanti = null
         kameraAcik = false
+        // BUNLARI SIFIRLAMAK ŞART: `kucultuldu` kalırsa sonraki arama görünmeden başlar,
+        // `baglanmaAni` kalırsa süre sayacı bir önceki çağrıdan devam eder.
+        kucultuldu = false
+        baglanmaAni = null
+        hoparlorAcik = false
+        onKamera = true
+        mesguluBildir()
         CallForegroundService.durdur(appContext)
+    }
+
+    /** "Zaten aramadayım" bilgisini zil merkezine ilet: ikinci arama hiç çalmasın,
+     *  sessizce reddedilip arayana "meşgul" düşsün. */
+    private fun mesguluBildir() {
+        gelenAramaMerkezi.mesgul = baglaniyor || baglandi
+    }
+
+    /**
+     * ÇIKIŞ (logout) temizliği — `AppNavHost.toLogin` çağırır.
+     *
+     * NEDEN AYRI BİR FONKSİYON GEREKTİ: bu ViewModel artık Activity kapsamlı (çağrı
+     * katmanı NavHost'un dışında çiziliyor, bkz. `aramaViewModel()`). Eskiden çıkışta
+     * back-stack girdisi ölür, `onCleared()` çalışır ve çağrı kendiliğinden kapanırdı.
+     * Artık Activity yaşamaya devam ettiği için o zincir KOPTU: kullanıcı arama
+     * sırasında çıkış yapsa mikrofon açık kalır, "Arama sürüyor" bildirimi ekranda durur
+     * ve bir sonraki kullanıcı giriş yaptığında çağrı hâlâ oradadır — KVKK açısından
+     * savunulamaz. Bu yüzden çıkış yolunda AÇIKÇA çağrılıyor.
+     */
+    fun cikistaTemizle() {
+        temizle()
+        surenAramayiUnut()
+        meetings = emptyList()
+        attendance = emptyList()
+        ozetiKapat()
+        error = null
+        cagriHatasi = null
+        gelenAramaMerkezi.cikistaTemizle()
     }
 
     override fun onCleared() {

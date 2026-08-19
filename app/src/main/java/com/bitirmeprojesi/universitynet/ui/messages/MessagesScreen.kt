@@ -43,8 +43,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
-import com.bitirmeprojesi.universitynet.ui.meeting.CallScreen
-import com.bitirmeprojesi.universitynet.ui.meeting.MeetingViewModel
+import com.bitirmeprojesi.universitynet.ui.meeting.aramaViewModel
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -144,25 +143,10 @@ fun MessagesScreen(
     // Sekmeye her girişte oda listesi tazelenir (son mesaj + okunmamış sayısı güncel gelsin).
     LaunchedEffect(Unit) { viewModel.loadRooms() }
 
-    // ── Arama ekranı ─────────────────────────────────────────────────────────
-    // Ders ekranıyla AYNI ViewModel ve AYNI CallScreen kullanılıyor: LiveKit bağlantısı,
-    // katılımcı ızgarası, mikrofon/kamera düğmeleri kapsamdan bağımsız. İkinci bir arama
-    // ekranı yazmak o 190 satırı kopyalamak olurdu ve ikisi zamanla birbirinden kayardı.
-    //
-    // Çağrı varsa ekranın TAMAMINI alır — sohbet altta kalır ve kapanınca yerinde durur
-    // (canlı ders ekranındaki desenin aynısı).
-    val arama: MeetingViewModel = hiltViewModel()
-    arama.aktifToplanti?.let {
-        CallScreen(
-            viewModel = arama,
-            // Şeridi burada TAZELEMİYORUZ. Kapatma kararını (ikili aramayı bitir / gruptan
-            // yalnız ayrıl) `ayril()` veriyor ve şeridi de o güncelliyor. Buradan ayrıca
-            // sormak `/end` ile yarışıp ölü bir aramayı ekranda geri getiriyordu.
-            onKapat = {},
-        )
-        return
-    }
-
+    // ARAMA EKRANI ARTIK BURADA DEĞİL. Çağrı arayüzü uygulamanın kökünde çiziliyor
+    // (`AppNavHost` → `AramaKatmani`). Sebep: gelen arama hangi sekmede olursak olalım
+    // görünmeli ve çağrı küçültülüp bu sohbete dönülebilmeli — ikisi de çağrı ekranı
+    // sohbetin İÇİNDE yaşarken imkânsızdı.
     val room = viewModel.selectedRoom
     when {
         // Grup kurma ekranı listenin YERİNE geçer (kabuk sekmesi değişmez, geri tuşu iptal eder).
@@ -450,7 +434,10 @@ private fun ProfilKarti(viewModel: MessagesViewModel) {
 private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
     // Aynı ViewModelStoreOwner → MessagesScreen'dekiyle AYNI örnek. Ayrı bir örnek
     // olsaydı iki farklı çağrı durumu oluşur ve ekran hangisini çizeceğini bilemezdi.
-    val arama: MeetingViewModel = hiltViewModel()
+    // Kök çağrı katmanıyla AYNI örnek olmak ZORUNDA (Activity kapsamlı): "ara"ya
+    // basınca çağrı bu örnekte kurulur, ekranı çizen katman başka örneğe bakarsa
+    // hiçbir şey görünmez.
+    val arama = aramaViewModel()
     // Oda değişince "burada arama sürüyor mu" diye sor — grup aramasına sonradan
     // katılmanın tek yolu bu (arama başlarken uygulaması kapalı olan kişi push alır,
     // açan kişi ise bu şeridi görür).
