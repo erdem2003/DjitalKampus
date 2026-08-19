@@ -1,5 +1,6 @@
 package com.bitirmeprojesi.universitynet.data.push
 
+import com.bitirmeprojesi.universitynet.data.meeting.GelenAramaMerkezi
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
@@ -27,6 +28,10 @@ class UniNetMessagingService : FirebaseMessagingService() {
     @Inject
     lateinit var contentFetcher: PushContentFetcher
 
+    /** "Bu aramanın bildirimi hâlâ gerekli mi?" sorusunun tek muhatabı. */
+    @Inject
+    lateinit var gelenAramaMerkezi: GelenAramaMerkezi
+
     // Service'in kendi ömrü kısa; SupervisorJob → bir çekim hata verse diğerini düşürmesin.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -47,8 +52,30 @@ class UniNetMessagingService : FirebaseMessagingService() {
             // aynı odadan ikinci arama yeni satır açmaz, sohbetin MESAJ bildirimiyle de
             // çakışmaz, ve arayan kapattığında AYNI kimlikle iptal edilebilir.
             if (data["type"] == "call.started") {
+                // ARAMA CEVAPLANMIŞ OLABİLİR — bu kontrol olmadan cihazda şu yaşandı:
+                // "kabul/reddet'e basıyorum, bildirim yukarıda kalıyor". Sebep yarış:
+                // soket olayı ANINDA geliyor (çalan ekran hemen çiziliyor), push bir iki
+                // saniye sonra düşüyor. Kullanıcı düğmeye bastıktan SONRA gelen push,
+                // cevaplanmış aramanın bildirimini çiziyor ve `setOngoing` yüzünden 60 sn
+                // duruyordu. Sunucu aramaları presence bastırmasından MUAF tuttuğu için
+                // (kaçırılmış arama yanlış negatifi kabul edilemez) bu push çevrimiçiyken
+                // de geliyor → yarış istisna değil, normal durum.
+                //
+                // Kontrol `coz()` ÇAĞRISINDAN SONRA: o çağrı ağ işi ve saniyeler sürebilir,
+                // kullanıcı tam o sırada cevaplamış olabilir.
+                if (!gelenAramaMerkezi.pushGosterilsinMi(data["item_id"], data["room_id"])) {
+                    PushNotifications.cancelIncomingCall(
+                        this@UniNetMessagingService, data["room_id"],
+                    )
+                    return@launch
+                }
                 PushNotifications.showIncomingCall(
-                    this@UniNetMessagingService, icerik.title, icerik.body, data["room_id"],
+                    this@UniNetMessagingService, icerik.title, icerik.body,
+                    roomId = data["room_id"],
+                    // `item_id` = meeting_id (sunucu sözleşmesi). Kabul ve Reddet
+                    // düğmelerinin ikisi de bu id'ye ihtiyaç duyuyor; olmadan reddetme
+                    // için önce `/calls/active` sorulması gerekirdi.
+                    meetingId = data["item_id"],
                 )
             } else {
                 PushNotifications.show(this@UniNetMessagingService, icerik.title, icerik.body, grup)

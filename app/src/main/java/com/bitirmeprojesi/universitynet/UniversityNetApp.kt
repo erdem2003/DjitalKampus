@@ -6,6 +6,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import com.bitirmeprojesi.universitynet.data.meeting.GelenAramaMerkezi
 import com.bitirmeprojesi.universitynet.data.push.PushNotifications
 import com.bitirmeprojesi.universitynet.data.socket.AppSocketManager
 import dagger.hilt.android.HiltAndroidApp
@@ -26,9 +27,20 @@ class UniversityNetApp : Application(), ImageLoaderFactory {
     @Inject
     lateinit var socket: AppSocketManager
 
+    /**
+     * NEDEN BURADA ENJEKTE EDİLİYOR: Hilt singleton'ları TEMBEL — kimse istemezse hiç
+     * oluşmaz. Merkez bir ekran tarafından ilk kez istendiğinde kurulsaydı, o ana kadarki
+     * `call.started` olaylarını kaçırırdı (SharedFlow, replay YOK). `AppSocketManager`
+     * da aynı sebeple burada duruyor.
+     */
+    @Inject
+    lateinit var gelenArama: GelenAramaMerkezi
+
     override fun onCreate() {
         super.onCreate()
         PushNotifications.createChannel(this)   // FCM bildirimleri için kanal (API 26+ zorunlu)
+        // Soketi AÇMADAN ÖNCE: toplayıcı hazır olmadan gelen olay kaybolur.
+        gelenArama.baslat()
         bagliligiOnPlanaBagla()
     }
 

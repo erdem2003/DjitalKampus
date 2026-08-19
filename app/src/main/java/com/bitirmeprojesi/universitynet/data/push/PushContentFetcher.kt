@@ -1,5 +1,6 @@
 package com.bitirmeprojesi.universitynet.data.push
 
+import com.bitirmeprojesi.universitynet.data.meeting.AramaKimlikCozucu
 import com.bitirmeprojesi.universitynet.data.repository.MessagingRepository
 import com.bitirmeprojesi.universitynet.data.repository.NotificationRepository
 import javax.inject.Inject
@@ -21,6 +22,7 @@ data class PushIcerik(val title: String, val body: String)
 class PushContentFetcher @Inject constructor(
     private val messaging: MessagingRepository,
     private val notifications: NotificationRepository,
+    private val aramaCozucu: AramaKimlikCozucu,
 ) {
 
     suspend fun coz(data: Map<String, String>): PushIcerik {
@@ -29,7 +31,7 @@ class PushContentFetcher @Inject constructor(
             "message.sent" -> mesajIcerigi(data["room_id"]) ?: genel(tur)
             // Aramanın zil listesinde SATIRI YOK (push-only) → `bildirimIcerigi` denemeye
             // bile gerek yok; ad `rooms/my`'den geliyor.
-            "call.started" -> aramaIcerigi(data["room_id"]) ?: genel(tur)
+            "call.started" -> aramaIcerigi(data)
             else -> bildirimIcerigi(tur) ?: genel(tur)
         }
     }
@@ -62,23 +64,23 @@ class PushContentFetcher @Inject constructor(
     }
 
     /**
-     * Gelen arama: kim/hangi grup arıyor.
+     * Gelen arama: kim/hangi grup arıyor + sesli mi görüntülü mü.
      *
-     * Arayanın adı ve oda adı FCM'e GİTMİYOR (KVKK) — gelen tek şey `room_id`. Adı
-     * `rooms/my`'den çözüyoruz; DM'de karşı tarafın adı zaten oda satırında var.
+     * Arayanın adı ve oda adı FCM'e GİTMİYOR (KVKK) — gelen tek şey opak kimlikler ve
+     * iki bayrak (`room_type`, `video`). Adı kendi gateway'imizden çözüyoruz.
      *
-     * DM'de "kim aradığı" belli, grupta değil: grup aramasında arayanın kim olduğunu
-     * yazmıyoruz çünkü `rooms/my` bunu taşımıyor ve yalnız bir isim uğruna ikinci bir
-     * çağrı yapmak zil çalarken en kötü zamanda gecikme demek olurdu.
+     * ÇÖZÜM PAYLAŞILIYOR: `AramaKimlikCozucu`, uygulama AÇIKKEN soketten gelen aramada
+     * da kullanılıyor. Ayrı ayrı çözselerdi aynı arama iki farklı isimle görünürdü
+     * (özellikle grupta) ve biri düzeltilirken diğeri unutulurdu.
      */
-    private suspend fun aramaIcerigi(roomId: String?): PushIcerik? {
-        if (roomId.isNullOrBlank()) return null
-        val oda = messaging.myRooms().getOrNull()?.firstOrNull { it.id == roomId } ?: return null
-        return when {
-            oda.type == "dm" -> PushIcerik(oda.peerName ?: "Gelen arama", "Sizi arıyor")
-            oda.name.isNotBlank() -> PushIcerik(oda.name, "Grup araması")
-            else -> PushIcerik("Gelen arama", "Grup araması")
-        }
+    private suspend fun aramaIcerigi(data: Map<String, String>): PushIcerik {
+        val kimlik = aramaCozucu.coz(
+            roomId = data["room_id"],
+            callerId = data["caller_id"],
+            odaTipi = data["room_type"]?.takeIf { it.isNotBlank() },
+            video = data["video"] == "1",
+        )
+        return PushIcerik(kimlik.baslik, kimlik.altMetin)
     }
 
     /**

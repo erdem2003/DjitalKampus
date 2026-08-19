@@ -1,6 +1,7 @@
 package com.bitirmeprojesi.universitynet
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -13,9 +14,12 @@ import androidx.core.content.ContextCompat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import com.bitirmeprojesi.universitynet.data.meeting.AramaIntent
+import com.bitirmeprojesi.universitynet.data.meeting.GelenAramaMerkezi
 import com.bitirmeprojesi.universitynet.navigation.AppNavHost
 import com.bitirmeprojesi.universitynet.ui.theme.UniversityNetTheme
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /**
  * Tek Activity (Compose). @AndroidEntryPoint: Hilt buraya (ve içindeki @HiltViewModel'lere) inject edebilsin.
@@ -29,9 +33,17 @@ class MainActivity : ComponentActivity() {
     private val notifPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    /** Bildirimin "Kabul et"i buraya düşüyor; istek merkeze yazılır, çağrı katmanı okur. */
+    @Inject
+    lateinit var gelenAramaMerkezi: GelenAramaMerkezi
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestNotificationPermission()
+        // Uygulama TAMAMEN KAPALIYKEN bildirimden kabul edilmiş olabilir: süreç bu
+        // intent'le doğuyor. `onNewIntent` ile AYNI fonksiyona giriyoruz ki soğuk ve
+        // sıcak başlangıç tek yoldan aksın.
+        intentiIsle(intent)
         enableEdgeToEdge()
         setContent {
             UniversityNetTheme {
@@ -43,6 +55,30 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * `launchMode="singleTask"` olduğu için uygulama zaten açıkken gelen bildirim
+     * intent'i buraya düşer (yeni Activity doğmaz).
+     *
+     * `setIntent` ŞART ve ÖNCE: yoksa `getIntent()` bayat kalır ve bir sonraki yapılandırma
+     * değişiminde ESKİ intent yeniden işlenir — yani kapanmış bir aramaya tekrar katılmaya
+     * çalışırız.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intentiIsle(intent)
+    }
+
+    private fun intentiIsle(intent: Intent?) {
+        if (intent?.action != AramaIntent.EYLEM_KABUL) return
+        gelenAramaMerkezi.bildirimdenKabul(
+            intent.getStringExtra(AramaIntent.EK_MEETING_ID),
+            intent.getStringExtra(AramaIntent.EK_ROOM_ID),
+        )
+        // Tüketildi: aynı intent bir daha işlenmesin (yapılandırma değişimi / yeniden yaratım).
+        intent.action = null
     }
 
     private fun requestNotificationPermission() {

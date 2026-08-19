@@ -33,6 +33,23 @@ data class MeetingDto(
     @SerializedName("scope_type") val scopeType: String = "course",
     /** messaging odası (DM ya da grup). Ders toplantısında null. */
     @SerializedName("room_id") val roomId: String? = null,
+    /**
+     * Aramanın türü: 'dm' | 'group'. Ders toplantısında null.
+     * Reddetmenin ne yapacağını bu belirliyor (ikili → aramayı bitirir, grup → yalnız
+     * kendi zilini susturur); kararı sunucu veriyor, istemci yalnız doğru metni yazıyor.
+     */
+    @SerializedName("room_type") val roomType: String? = null,
+    /**
+     * Arayan kamerayla mı başlattı.
+     *
+     * YETKİ DEĞİL: token her iki durumda da kamera yayınına izin veriyor (arama sırasında
+     * açıp kapatmak mümkün olsun). Bu alan yalnız "Görüntülü arama" / "Sesli arama"
+     * metnini ve kameranın açık mı başlayacağını söylüyor.
+     *
+     * Eski sunucu sürümünde alan gelmezse Gson `false` bırakır → sesli arama gibi başlar,
+     * kullanıcı kamerayı içeriden açabilir. Yanlış tarafa düşmek istersek bu taraf doğru.
+     */
+    val video: Boolean = false,
     // ARAMADA NULL — nullable olmasaydı Gson null'ı sessizce geçirir, ilk okuyan
     // satır NullPointerException ile patlardı (Kotlin non-null sözü tutulmaz).
     @SerializedName("course_id") val courseId: String? = null,
@@ -202,6 +219,15 @@ data class CallStartedDto(
     @SerializedName("room_id") val roomId: String,
     val title: String? = null,
     @SerializedName("caller_id") val callerId: String? = null,
+    /**
+     * 'dm' | 'group'. Çalan ekran buna göre davranıyor: ikili aramada "Reddet" aramayı
+     * BİTİRİR (arayanın ekranı da kapanır), grupta yalnız kendi zilimizi susturur.
+     * Eski sunucu sürümünde alan gelmezse null kalır → grup gibi, yani daha temkinli
+     * davranırız (başkasının aramasını kapatmayız).
+     */
+    @SerializedName("room_type") val roomType: String? = null,
+    /** Arayan kamerayla mı başlattı — "Görüntülü arama" / "Sesli arama" metni için. */
+    val video: Boolean = false,
 )
 
 /**
@@ -215,4 +241,11 @@ data class CallStartedDto(
 data class CallEndedDto(
     @SerializedName("meeting_id") val meetingId: String,
     @SerializedName("room_id") val roomId: String,
+    /**
+     * 'rejected' | 'hangup' | 'empty' | 'stale'. Kullanıcı için bunlar FARKLI şeyler:
+     * reddedilmek "Meşgul", karşı tarafın kapatması "Arama sonlandı", boş oda "Cevap yok".
+     * `call.rejected` zarfında bu alan gelmez (orada sebep zaten bellidir).
+     */
+    val reason: String? = null,
+    @SerializedName("ended_by") val endedBy: String? = null,
 )

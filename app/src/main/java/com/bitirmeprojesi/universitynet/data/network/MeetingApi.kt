@@ -56,6 +56,22 @@ interface MeetingApi {
     ): MeetingDto
 
     /**
+     * Gelen aramayı REDDET — çalan ekrandaki kırmızı düğme.
+     *
+     * `end` DEĞİL, ayrı bir uç: `end` aramayı HERKES için kapatıyor. Reddetme ikili
+     * aramada aynı sonucu verir ama GRUPTA yalnız reddedenin zilini susturur, arama
+     * diğerleri için sürer. Kararı sunucu veriyor (oda tipini o biliyor), istemci
+     * yalnız "reddettim" diyor.
+     *
+     * Gövde yok, yanıt 204. İdempotent: bildirimden ve ekrandan iki kez reddetmek hata değil.
+     */
+    @POST("meeting/calls/{id}/reject")
+    suspend fun rejectCall(
+        @Header("Authorization") bearer: String,
+        @Path("id") meetingId: String,
+    ): Response<Unit>
+
+    /**
      * Bu odada arama sürüyor mu? Sohbet başlığındaki "Aramaya katıl" şeridi için.
      * Arama yoksa gövde `null` gelir (404 DEĞİL) — "arama yok" normal bir durum.
      */

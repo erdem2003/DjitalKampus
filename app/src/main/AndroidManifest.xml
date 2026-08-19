@@ -24,6 +24,20 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
 
+    <!-- GELEN ARAMA: bildirim, telefon KİLİTLİYKEN bile tam ekran arama ekranını açar.
+         Bu izin olmadan bildirim kaybolmaz - yalnız tepede "heads-up" olarak görünür,
+         Kabul/Reddet düğmeleri yine çalışır (yedek plan bu). Android 14+ izni otomatik
+         vermeyebilir; `NotificationManager.canUseFullScreenIntent()` ile bakılıyor. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+    <!-- Hoparlör <-> ahize geçişi. LiveKit'in ses yönlendiricisi bu izin olmadan
+         yönlendirmeyi SESSİZCE uygulayamaz (hata vermez, ses kulaklıkta kalır). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+    <!-- Bluetooth kulaklığın ses yolu listesinde görünmesi için (API 31+). Yoksa
+         çökme olmaz, yalnız BT cihazı seçenek olarak çıkmaz. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
     <!-- usesCleartextTraffic KALDIRILDI (2026-08-13): backend artık https://bartinuninetwork.fun.
          Kalsaydı uygulama ileride yanlışlıkla http:// bir adrese düşerse SESSİZCE şifresiz
          konuşurdu; silinince Android bunu hata olarak veriyor (KVKK odaklı bir projede
@@ -47,9 +61,18 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.UniversityNet"
         tools:targetApi="31">
+        <!-- launchMode=singleTask ZORUNLU (2026-08-19): bildirimden gelen PendingIntent
+             `standard` modda İKİNCİ bir MainActivity doğurabiliyor. Tek Activity'li bu
+             uygulamada bu, iki NavHost + iki (Activity kapsamlı) MeetingViewModel + iki
+             LiveKit odası demek olurdu. singleTask ile var olan örnek öne getirilir ve
+             yeni intent `onNewIntent`e düşer.
+             showWhenLocked/turnScreenOn MANİFESTTE DEĞİL, programatik (AramaKatmani):
+             burada yazsaydık MainActivity'nin HER açılışı kilit ekranının üstüne çıkardı,
+             yani kilitli telefonda herhangi bir bildirime dokunan tüm sohbetleri okurdu. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:label="@string/app_name"
             android:theme="@style/Theme.UniversityNet">
             <intent-filter>
@@ -66,6 +89,14 @@
             android:name=".data.meeting.CallForegroundService"
             android:exported="false"
             android:foregroundServiceType="microphone|camera" />
+
+        <!-- Bildirimdeki "Reddet" düğmesi. Projedeki İLK BroadcastReceiver; gerekçesi:
+             reddetmek arayüz AÇMAMALI. Activity'ye gönderseydik kilit ekranında reddederken
+             uygulama açılırdı. "Kabul et" ise tersine Activity'ye gitmek ZORUNDA - Android
+             12'den beri bildirim trambolini yasak (receiver'dan startActivity sessizce engellenir). -->
+        <receiver
+            android:name=".data.meeting.AramaEylemAlicisi"
+            android:exported="false" />
 
         <service
             android:name=".data.push.UniNetMessagingService"

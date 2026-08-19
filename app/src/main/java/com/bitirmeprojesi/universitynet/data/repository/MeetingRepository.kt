@@ -35,6 +35,11 @@ class MeetingRepository @Inject constructor(
     suspend fun createCall(roomId: String, video: Boolean): Result<MeetingDto> =
         call { api.createCall(it, CallCreateRequest(roomId, video)) }
 
+    /** Gelen aramayı reddet. Sonuç yok sayılabilir — başarısız olsa bile ekran kapanır,
+     *  arayan en kötü ihtimalle boş oda zaman aşımını bekler. */
+    suspend fun rejectCall(meetingId: String): Result<Unit> =
+        call { api.rejectCall(it, meetingId) }.map { }
+
     /**
      * Odada süren arama (yoksa null). 204/boş gövde HATA DEĞİL: sohbeti her açtığımızda
      * soruyoruz ve odaların çoğunda arama olmayacak — hata saysaydık ekran sürekli
