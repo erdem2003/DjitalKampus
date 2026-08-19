@@ -86,8 +86,39 @@ class MeetingViewModel @Inject constructor(
     /** Dersin şu an açık toplantısı (varsa). Arayüz "Katıl" mı "Başlat" mı göstereceğine buna bakar. */
     val acikToplanti: MeetingDto? get() = meetings.firstOrNull { it.acikMi }
 
-    val role: String = auth.currentRole().orEmpty()
-    val canManage: Boolean = role == "teacher" || role == "admin"
+    /**
+     * TUZAK — BUNLAR `val` OLAMAZ, `get()` OLMAK ZORUNDA.
+     *
+     * Bu ViewModel **Activity kapsamlı** (`aramaViewModel()`) ve `AppNavHost` onu
+     * daha LOGIN EKRANINDAYKEN kuruyor (`AppNavHost.kt:50`). Constructor'da
+     * dondurulursa `currentRole()` o anda henüz `null` olduğu için `role=""` ve
+     * `canManage=false` olur; Activity kapsamlı olduğu için bu değer giriş yapıldıktan
+     * SONRA da düzelmez ve öğretmen tüm oturum boyunca:
+     *   • "Canlı dersi başlat" kartını hiç göremez (`BosDurum()` çizilir)
+     *   • özet ekranını öğrenci kipinde açar → taslak 404 → özeti yayınlayamaz
+     * 2026-08-19'da tam olarak bu yaşandı; sebebi çağrı katmanının uygulama köküne
+     * taşınmasıydı (o güne kadar VM ekran açılınca, yani login'den SONRA kuruluyordu).
+     *
+     * Projedeki diğer `canManage` alanları (`AttendanceViewModel`, `CoursewareViewModel`,
+     * `CourseScheduleViewModel`) `val` kalabilir: onlar ekran açılınca kuruluyor.
+     */
+    val role: String get() = auth.currentRole().orEmpty()
+    val canManage: Boolean get() = role == "teacher" || role == "admin"
+
+    init {
+        // DERS BİTTİ → açık ders kartı ANINDA kalksın.
+        // Liste yalnız ekrana girerken yükleniyor; bu olay olmadan öğretmen dersi
+        // kapattıktan sonra "Katıl" kartı kapanmış dersi göstermeye devam ediyordu
+        // (katılma denemesi doğru şekilde başarısız oluyordu ama kart duruyordu).
+        // Bu VM Activity kapsamlı, yani toplayıcı uygulama ömrü boyunca açık kalır.
+        viewModelScope.launch {
+            socket.meetingEnded.collect { bitti ->
+                meetings = meetings.map {
+                    if (it.id == bitti.meetingId) it.copy(status = "ended") else it
+                }
+            }
+        }
+    }
 
     // ── Çağrı durumu ─────────────────────────────────────────────────────────
     /** null = çağrı yok. Doluysa CallScreen açılır. */

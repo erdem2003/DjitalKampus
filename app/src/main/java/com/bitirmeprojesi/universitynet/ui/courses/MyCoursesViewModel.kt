@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bitirmeprojesi.universitynet.data.network.dto.MyCourseDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingStartedDto
+import com.bitirmeprojesi.universitynet.data.meeting.CanliDersMerkezi
+import com.bitirmeprojesi.universitynet.data.meeting.DersHedefi
 import com.bitirmeprojesi.universitynet.data.repository.AcademicRepository
 import com.bitirmeprojesi.universitynet.data.socket.AppSocketManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -23,7 +25,13 @@ import javax.inject.Inject
 class MyCoursesViewModel @Inject constructor(
     private val academic: AcademicRepository,
     private val socket: AppSocketManager,
+    private val canliDersMerkezi: CanliDersMerkezi,
 ) : ViewModel() {
+
+    /** Bildirimden gelen "şu dersi aç" hedefi (bkz. CanliDersMerkezi). */
+    val bekleyenHedef: DersHedefi? get() = canliDersMerkezi.bekleyenHedef
+
+    fun hedefTuketildi() = canliDersMerkezi.tuketildi()
 
     var courses by mutableStateOf<List<MyCourseDto>>(emptyList())
         private set
@@ -41,6 +49,14 @@ class MyCoursesViewModel @Inject constructor(
         load()
         viewModelScope.launch {
             socket.meetingStarted.collect { canliDers = it }
+        }
+        // Ders bitince şerit ANINDA kalksın. Bu olmadan öğretmen dersi kapattıktan sonra
+        // şerit ekranda kalıyor ve öğrenci kapanmış derse "Katıl" demeye çalışıyordu
+        // (ekrandan çıkıp girmeden düzelmiyordu).
+        viewModelScope.launch {
+            socket.meetingEnded.collect { bitti ->
+                if (canliDers?.meetingId == bitti.meetingId) canliDers = null
+            }
         }
     }
 

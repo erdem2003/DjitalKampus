@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import com.bitirmeprojesi.universitynet.MainActivity
 import com.bitirmeprojesi.universitynet.data.meeting.AramaEylemAlicisi
 import com.bitirmeprojesi.universitynet.data.meeting.AramaIntent
+import com.bitirmeprojesi.universitynet.data.meeting.DersIntent
 import com.bitirmeprojesi.universitynet.R
 
 /** Yerel bildirim kanalı + gösterimi (FCM data-only mesajı geldiğinde). */
@@ -207,6 +208,26 @@ object PushNotifications {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
 
+    /**
+     * "Canlı ders başladı" bildirimine dokununca doğrudan dersin sayfasına götürür.
+     *
+     * İstek kodu ders id'sinden türüyor: iki farklı dersin bildirimi aynı `PendingIntent`i
+     * paylaşırsa `FLAG_UPDATE_CURRENT` ikincisinin ekleriyle birincisini de ezer ve
+     * kullanıcı yanlış derse düşer (aynı tuzak arama bildiriminde de vardı).
+     */
+    private fun derseGit(context: Context, courseId: String, meetingId: String?): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = DersIntent.EYLEM_DERSE_GIT
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(DersIntent.EK_COURSE_ID, courseId)
+            putExtra(DersIntent.EK_MEETING_ID, meetingId)
+        }
+        return PendingIntent.getActivity(
+            context, ("ders" + courseId).hashCode(), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     private fun uygulamayiAc(context: Context): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -229,10 +250,19 @@ object PushNotifications {
      *
      * POST_NOTIFICATIONS yoksa sessizce gösterilmez.
      */
-    fun show(context: Context, title: String, body: String, grupAnahtari: String? = null) {
+    fun show(
+        context: Context,
+        title: String,
+        body: String,
+        grupAnahtari: String? = null,
+        /** Doluysa bildirime dokunmak doğrudan O DERSİN sayfasını açar (canlı ders). */
+        courseId: String? = null,
+        meetingId: String? = null,
+    ) {
         if (!izinVar(context)) return
 
-        val pending = uygulamayiAc(context)
+        val pending = if (!courseId.isNullOrBlank()) derseGit(context, courseId, meetingId)
+                      else uygulamayiAc(context)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)

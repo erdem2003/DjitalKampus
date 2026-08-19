@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bitirmeprojesi.universitynet.data.meeting.CanliDersMerkezi
 import com.bitirmeprojesi.universitynet.data.network.dto.NotificationDto
 import com.bitirmeprojesi.universitynet.data.repository.NotificationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,6 +19,7 @@ import javax.inject.Inject
 @HiltViewModel
 class NotificationsViewModel @Inject constructor(
     private val repo: NotificationRepository,
+    private val canliDersMerkezi: CanliDersMerkezi,
 ) : ViewModel() {
 
     var items by mutableStateOf<List<NotificationDto>>(emptyList())
@@ -59,6 +61,15 @@ class NotificationsViewModel @Inject constructor(
 
     /** Bir bildirime dokununca okundu yap (yerelde de güncelle → anında geri bildirim). */
     fun onOpen(n: NotificationDto) {
+        // CANLI DERS: satıra dokunmak doğrudan o dersin sayfasını açsın (push'la aynı yol).
+        // Okundu işaretlemesinden ÖNCE: zaten okunmuş bir bildirime dokunmak da
+        // kullanıcıyı derse götürmeli — aşağıdaki `isRead` erken dönüşü onu engellerdi.
+        if (n.type == "meeting.started") {
+            canliDersMerkezi.derseGit(
+                n.data?.get("course_id") as? String,
+                n.data?.get("meeting_id") as? String,
+            )
+        }
         if (n.isRead) return
         viewModelScope.launch {
             repo.readOne(n.id).onSuccess {

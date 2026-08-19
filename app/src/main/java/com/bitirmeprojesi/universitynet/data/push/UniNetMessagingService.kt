@@ -78,7 +78,16 @@ class UniNetMessagingService : FirebaseMessagingService() {
                     meetingId = data["item_id"],
                 )
             } else {
-                PushNotifications.show(this@UniNetMessagingService, icerik.title, icerik.body, grup)
+                // CANLI DERS: bildirime dokunmak doğrudan o dersin sayfasını açsın —
+                // kullanıcı "Derslerim → dersi bul → aç" yolunu tekrar yürümesin.
+                // Diğer türlerde (duyuru/ödev/materyal) hedef ekran henüz yok, uygulama
+                // normal açılır. `item_id` = meeting_id (sunucu sözleşmesi).
+                val ders = if (data["type"] == "meeting.started") data["course_id"] else null
+                PushNotifications.show(
+                    this@UniNetMessagingService, icerik.title, icerik.body, grup,
+                    courseId = ders,
+                    meetingId = data["item_id"],
+                )
             }
         }
     }

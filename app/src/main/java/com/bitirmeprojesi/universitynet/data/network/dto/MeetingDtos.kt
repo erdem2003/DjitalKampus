@@ -204,6 +204,22 @@ data class MeetingStartedDto(
     @SerializedName("meeting_id") val meetingId: String,
     @SerializedName("course_id") val courseId: String,
     val title: String? = null,
+    /** Dersin adı ("YAPAY ZEKA"). Öğrenci 5 ders alıyor — şeritte "hangi ders"
+     *  sorusunun cevabı görünmeli. academic ulaşılamadıysa null gelir. */
+    @SerializedName("course_name") val courseName: String? = null,
+)
+
+/**
+ * `rt:user:<id>` → "canlı ders bitti" zarfının `data` kısmı.
+ *
+ * NEDEN VAR: şerit `meeting.started` ile açılıyordu ama kapanma haberi HİÇ yoktu —
+ * öğretmen dersi bitirdikten sonra "şu an canlı" şeridi ekranda kalıyor, öğrenci
+ * "Katıl" deyince (doğru şekilde) katılamıyordu. Ekrandan çıkıp girmek gerekiyordu.
+ */
+data class MeetingEndedDto(
+    @SerializedName("meeting_id") val meetingId: String,
+    @SerializedName("course_id") val courseId: String,
+    val reason: String? = null,
 )
 
 /**

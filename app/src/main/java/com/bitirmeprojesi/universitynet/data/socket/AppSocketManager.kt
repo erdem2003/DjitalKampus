@@ -3,6 +3,7 @@ package com.bitirmeprojesi.universitynet.data.socket
 import com.bitirmeprojesi.universitynet.data.network.dto.FeedItemDto
 import com.bitirmeprojesi.universitynet.data.network.dto.CallEndedDto
 import com.bitirmeprojesi.universitynet.data.network.dto.CallStartedDto
+import com.bitirmeprojesi.universitynet.data.network.dto.MeetingEndedDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingStartedDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.ReactionDto
@@ -84,6 +85,10 @@ class AppSocketManager @Inject constructor(
     // bildirimini alıyor (bu yalnız uygulama AÇIKKEN görünen anlık şerit).
     private val _meetingStarted = MutableSharedFlow<MeetingStartedDto>(extraBufferCapacity = 16)
     val meetingStarted: SharedFlow<MeetingStartedDto> = _meetingStarted.asSharedFlow()
+
+    /** Canlı ders BİTTİ — "şu an canlı" şeridi anında kalksın. */
+    private val _meetingEnded = MutableSharedFlow<MeetingEndedDto>(extraBufferCapacity = 16)
+    val meetingEnded: SharedFlow<MeetingEndedDto> = _meetingEnded.asSharedFlow()
 
     // F13: grup adı/fotoğrafı değişti → güncel oda. Diğer üyelerin başlığı anında güncellensin.
     private val _roomUpdated = MutableSharedFlow<RoomDto>(extraBufferCapacity = 16)
@@ -195,6 +200,9 @@ class AppSocketManager @Inject constructor(
                     }
                     "meeting.started" -> env.data?.let {
                         _meetingStarted.tryEmit(gson.fromJson(it, MeetingStartedDto::class.java))
+                    }
+                    "meeting.ended" -> env.data?.let {
+                        _meetingEnded.tryEmit(gson.fromJson(it, MeetingEndedDto::class.java))
                     }
                     "call.started" -> env.data?.let {
                         _callStarted.tryEmit(gson.fromJson(it, CallStartedDto::class.java))

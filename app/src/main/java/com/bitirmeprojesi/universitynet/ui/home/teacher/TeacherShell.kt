@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,6 +21,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.bitirmeprojesi.universitynet.ui.common.AppBottomBar
 import com.bitirmeprojesi.universitynet.ui.common.BottomTab
 import com.bitirmeprojesi.universitynet.ui.courses.MyCoursesScreen
+import com.bitirmeprojesi.universitynet.ui.courses.MyCoursesViewModel
 import com.bitirmeprojesi.universitynet.ui.home.HomeScreen
 import com.bitirmeprojesi.universitynet.ui.messages.MessagesScreen
 import com.bitirmeprojesi.universitynet.ui.messages.MessagesViewModel
@@ -46,6 +48,15 @@ fun TeacherShell(onLoggedOut: () -> Unit) {
     var selected by rememberSaveable { mutableIntStateOf(0) }   // açılışta Ana Sayfa (feed)
     val messagesVm: MessagesViewModel = hiltViewModel()          // Sohbetler + Rehber ortak
 
+    // Sekmeler AYNI NavBackStackEntry'de olduğu için buradaki `hiltViewModel()` ile
+    // MyCoursesScreen'inki AYNI örnektir (MessagesViewModel'de olduğu gibi).
+    // Gerekçesi: "canlı ders başladı" bildirimine dokununca sekmeyi BURADAN çevirmek
+    // gerekiyor — ekranın kendisi görünür değilken kendini öne getiremez.
+    val coursesVm: MyCoursesViewModel = hiltViewModel()
+    LaunchedEffect(coursesVm.bekleyenHedef) {
+        if (coursesVm.bekleyenHedef != null) selected = 3
+    }
+
     Scaffold(
         bottomBar = { AppBottomBar(TEACHER_TABS, selected) { selected = it } },
     ) { padding ->
@@ -54,7 +65,7 @@ fun TeacherShell(onLoggedOut: () -> Unit) {
                 0 -> HomeScreen()
                 1 -> MessagesScreen(onLoggedOut = onLoggedOut, showLogout = false, viewModel = messagesVm)
                 2 -> PeopleScreen("Rehber", messagesVm) { selected = 1 }   // DM aç → Sohbetler'e geç
-                3 -> MyCoursesScreen("Verdiğim Dersler")
+                3 -> MyCoursesScreen(viewModel = coursesVm, title = "Verdiğim Dersler")
                 4 -> MarketScreen(onSaticiyaMesaj = { satici ->
                         messagesVm.openDmWithId(satici) { selected = 1 }
                     })

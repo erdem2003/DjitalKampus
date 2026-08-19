@@ -15,6 +15,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import com.bitirmeprojesi.universitynet.data.meeting.AramaIntent
+import com.bitirmeprojesi.universitynet.data.meeting.CanliDersMerkezi
+import com.bitirmeprojesi.universitynet.data.meeting.DersIntent
 import com.bitirmeprojesi.universitynet.data.meeting.GelenAramaMerkezi
 import com.bitirmeprojesi.universitynet.navigation.AppNavHost
 import com.bitirmeprojesi.universitynet.ui.theme.UniversityNetTheme
@@ -36,6 +38,9 @@ class MainActivity : ComponentActivity() {
     /** Bildirimin "Kabul et"i buraya düşüyor; istek merkeze yazılır, çağrı katmanı okur. */
     @Inject
     lateinit var gelenAramaMerkezi: GelenAramaMerkezi
+
+    @Inject
+    lateinit var canliDersMerkezi: CanliDersMerkezi
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,11 +77,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun intentiIsle(intent: Intent?) {
-        if (intent?.action != AramaIntent.EYLEM_KABUL) return
-        gelenAramaMerkezi.bildirimdenKabul(
-            intent.getStringExtra(AramaIntent.EK_MEETING_ID),
-            intent.getStringExtra(AramaIntent.EK_ROOM_ID),
-        )
+        when (intent?.action) {
+            AramaIntent.EYLEM_KABUL -> gelenAramaMerkezi.bildirimdenKabul(
+                intent.getStringExtra(AramaIntent.EK_MEETING_ID),
+                intent.getStringExtra(AramaIntent.EK_ROOM_ID),
+            )
+            // "Canlı ders başladı" bildirimine dokunuldu → hedefi kutuya koy; sekmeyi
+            // değiştirip dersi açmak kabuğun işi (bkz. CanliDersMerkezi).
+            DersIntent.EYLEM_DERSE_GIT -> canliDersMerkezi.derseGit(
+                intent.getStringExtra(DersIntent.EK_COURSE_ID),
+                intent.getStringExtra(DersIntent.EK_MEETING_ID),
+            )
+            else -> return
+        }
         // Tüketildi: aynı intent bir daha işlenmesin (yapılandırma değişimi / yeniden yaratım).
         intent.action = null
     }

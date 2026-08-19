@@ -75,6 +75,22 @@ fun MyCoursesScreen(title: String, viewModel: MyCoursesViewModel = hiltViewModel
         }
     }
 
+    // BİLDİRİMDEN GELİŞ: "canlı ders başladı" bildirimine dokunulmuş → doğrudan o dersi aç.
+    // Kabuk sekmeyi zaten "Derslerim"e çevirdi (bkz. StudentShell); burada dersi buluyoruz.
+    // Ders listede yoksa (yeni kayıt) liste tazelenir; hedef, ders bulunana kadar kutuda
+    // BEKLER — tüketilmeden temizlenirse kullanıcı boş listeye bakakalır.
+    val hedef = viewModel.bekleyenHedef
+    LaunchedEffect(hedef, viewModel.courses) {
+        val h = hedef ?: return@LaunchedEffect
+        val ders = viewModel.courses.firstOrNull { it.id == h.courseId }
+        if (ders != null) {
+            selected = ders
+            viewModel.hedefTuketildi()
+        } else if (!viewModel.isLoading) {
+            viewModel.load()
+        }
+    }
+
     // Ders seçiliyse detay (materyal/ödev); geri ile listeye dön.
     selected?.let { course ->
         BackHandler { selected = null }
@@ -103,7 +119,10 @@ fun MyCoursesScreen(title: String, viewModel: MyCoursesViewModel = hiltViewModel
         // Canlı ders şeridi — başlığın hemen altında, listenin üstünde.
         canli?.let { c ->
             CanliDersSeridi(
-                baslik = c.title ?: "Canlı ders başladı",
+                // Ders ADI önce: öğrenci birden çok ders alıyor, "hangi ders" sorusunun
+                // cevabı şeridin ilk kelimesi olmalı. Ad yoksa toplantı başlığına düşülür.
+                baslik = c.courseName?.let { ad -> c.title?.let { "$ad · $it" } ?: ad }
+                    ?: c.title ?: "Canlı ders başladı",
                 onKatil = { canliyaGit = true },
                 onKapat = { viewModel.canliDersiKapat() },
             )
