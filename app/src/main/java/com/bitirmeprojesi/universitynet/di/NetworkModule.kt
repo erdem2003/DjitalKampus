@@ -4,6 +4,7 @@ import android.content.Context
 import coil.ImageLoader
 import com.bitirmeprojesi.universitynet.data.local.TokenStore
 import com.bitirmeprojesi.universitynet.data.network.AcademicApi
+import com.bitirmeprojesi.universitynet.data.network.AssistantApi
 import com.bitirmeprojesi.universitynet.data.network.CoursewareApi
 import com.bitirmeprojesi.universitynet.data.network.FeedApi
 import com.bitirmeprojesi.universitynet.data.network.MarketApi
@@ -31,6 +32,16 @@ import javax.inject.Singleton
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class MediaAuthClient
+
+/**
+ * Asistan için AYRI Retrofit — tek sebebi ZAMAN AŞIMI.
+ * Bir asistan cevabı model + araç turlarıyla 3-15 sn (kötü günde daha fazla) sürüyor;
+ * ortak istemcinin 30 sn'lik okuma sınırı sınıra çok yakın. Global timeout'u büyütmek
+ * yanlış olurdu — o zaman ASILI KALAN her istek de 90 sn boyunca tutulurdu.
+ */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class AssistantClient
 
 /**
  * Ağ nesnelerini KURAN Hilt modülü.
@@ -160,6 +171,33 @@ object NetworkModule {
     // AUTH'lu OkHttp: /media/{id}/raw girişli → her medya isteğine access token ekle. Ayrı istemci
     // (log'suz, yalnız auth). Token TokenStore'dan; mesajlar freshBearer ile yüklendiği için render anında
     // taze. (Kenar durum: access uzun süre önce dolduysa medya 401 alır → sonra sıkı yenileme eklenebilir.)
+    // ── Asistan: uzun soluklu istekler için ayrı istemci ────────────────────
+    @Provides
+    @Singleton
+    @AssistantClient
+    fun provideAssistantOkHttp(logging: HttpLoggingInterceptor): OkHttpClient =
+        OkHttpClient.Builder()
+            .addInterceptor(logging)
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)   // LLM + araç turları; nginx tarafı 120 sn
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build()
+
+    @Provides
+    @Singleton
+    @AssistantClient
+    fun provideAssistantRetrofit(@AssistantClient okHttp: OkHttpClient, gson: Gson): Retrofit =
+        Retrofit.Builder()
+            .baseUrl(BASE_URL)
+            .client(okHttp)
+            .addConverterFactory(GsonConverterFactory.create(gson))
+            .build()
+
+    @Provides
+    @Singleton
+    fun provideAssistantApi(@AssistantClient retrofit: Retrofit): AssistantApi =
+        retrofit.create(AssistantApi::class.java)
+
     // Hem Coil (ImageLoader) hem ExoPlayer (video/ses) bunu paylaşır.
     @Provides
     @Singleton

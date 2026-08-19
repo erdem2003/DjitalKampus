@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.HowToVote
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Schedule
@@ -59,6 +60,7 @@ import coil.compose.AsyncImage
 import com.bitirmeprojesi.universitynet.data.network.dto.FeedItemDto
 import com.bitirmeprojesi.universitynet.di.NetworkModule
 import com.bitirmeprojesi.universitynet.data.network.dto.PollOptionDto
+import com.bitirmeprojesi.universitynet.ui.assistant.AsistanScreen
 import com.bitirmeprojesi.universitynet.ui.notifications.NotificationsScreen
 import com.bitirmeprojesi.universitynet.ui.notifications.NotificationsViewModel
 import com.bitirmeprojesi.universitynet.ui.theme.BrandContainer
@@ -82,6 +84,7 @@ fun HomeScreen(
 ) {
     var creating by remember { mutableStateOf(false) }
     var showNotifs by remember { mutableStateOf(false) }
+    var showAsistan by remember { mutableStateOf(false) }
 
     // Sekmeye HER girişte taze veri: kabuk `when(selected)` kullandığı için sekme değişince bu
     // composable yeniden kurulur → LaunchedEffect(Unit) tekrar çalışır. ViewModel korunduğu için
@@ -99,6 +102,13 @@ fun HomeScreen(
         NotificationsScreen(notificationsVm, onBack = { showNotifs = false; notificationsVm.refreshUnread() })
         return
     }
+    // Asistan alt bara 7. SEKME olarak eklenmedi: üç kabukta zaten 6 sekme var ve
+    // Material3 `NavigationBar` 3-5 öğe için tasarlı. Bildirim ekranıyla aynı kalıp:
+    // tam ekran dal, geri dönünce Ana Sayfa olduğu gibi duruyor.
+    if (showAsistan) {
+        AsistanScreen(onBack = { showAsistan = false })
+        return
+    }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize()) {
@@ -106,6 +116,7 @@ fun HomeScreen(
                 viewModel.userName, viewModel.role,
                 unread = notificationsVm.unread,
                 onBell = { showNotifs = true; notificationsVm.load() },
+                onAsistan = { showAsistan = true },
             )
 
             Box(Modifier.fillMaxSize()) {
@@ -147,7 +158,13 @@ fun HomeScreen(
 // ── Gradient başlık ───────────────────────────────────────────────────────────
 // Yenile düğmesi YOK: sekmeye her girişte veri kendiliğinden tazeleniyor.
 @Composable
-private fun HomeHeader(name: String, role: String, unread: Int, onBell: () -> Unit) {
+private fun HomeHeader(
+    name: String,
+    role: String,
+    unread: Int,
+    onBell: () -> Unit,
+    onAsistan: () -> Unit,
+) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -160,6 +177,11 @@ private fun HomeHeader(name: String, role: String, unread: Int, onBell: () -> Un
                 Text("Merhaba,", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
                 Text(name.ifBlank { "Hoş geldin" }, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Text("${roleTr(role)} · Akış", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+            }
+            // Asistan: zilin solunda. Girişi burada tutmanın sebebi alt barın dolu olması
+            // (bkz. AsistanScreen dosya başı) — kullanıcı her rolde Ana Sayfa'ya düşüyor.
+            IconButton(onClick = onAsistan) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = "Kampüs Asistanı", tint = Color.White)
             }
             // Zil: okunmamış varsa rozet. Dokununca bildirim listesi açılır.
             IconButton(onClick = onBell) {

@@ -106,6 +106,14 @@ class AppSocketManager @Inject constructor(
     private val _callRejected = MutableSharedFlow<CallEndedDto>(extraBufferCapacity = 16)
     val callRejected: SharedFlow<CallEndedDto> = _callRejected.asSharedFlow()
 
+    /**
+     * Asistan "şu an şu araca bakıyorum" diyor (araç ADI, örn. "ders_programim").
+     * Cevap REST'ten tek parça dönüyor; bu akış yalnızca beklerken ne olup bittiğini
+     * göstermek için — kaçırılırsa hiçbir şey bozulmaz.
+     */
+    private val _assistantStep = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    val assistantStep: SharedFlow<String> = _assistantStep.asSharedFlow()
+
     /** Taze token al → WS aç. Zaten aktifse hiçbir şey yapmaz.
      *  Girişli değilken (login ekranı) hiç denemez — yoksa her ön plana gelişte boşuna
      *  refresh çağrısı giderdi. */
@@ -199,6 +207,13 @@ class AppSocketManager @Inject constructor(
                     }
                     "call.rejected" -> env.data?.let {
                         _callRejected.tryEmit(gson.fromJson(it, CallEndedDto::class.java))
+                    }
+                    // Asistan adım bildirimi. realtime-gateway DEĞİŞMEDİ: `rt:user:<id>`
+                    // zarfı olduğu gibi aktarıldığı için sunucu tarafında yalnız yeni bir
+                    // `type` eklemek yetti (F5 ve Faz 4'te kullanılan yolun aynısı).
+                    "assistant.step" -> env.data?.let {
+                        val o = it.asJsonObject
+                        o.get("tool")?.asString?.let { ad -> _assistantStep.tryEmit(ad) }
                     }
                 }
             }
