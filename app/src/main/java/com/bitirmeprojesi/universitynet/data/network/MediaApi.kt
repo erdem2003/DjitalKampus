@@ -1,6 +1,7 @@
 package com.bitirmeprojesi.universitynet.data.network
 
 import com.bitirmeprojesi.universitynet.data.network.dto.MediaDto
+import com.bitirmeprojesi.universitynet.data.network.dto.StorageDto
 import okhttp3.MultipartBody
 import okhttp3.ResponseBody
 import retrofit2.http.GET
@@ -47,4 +48,8 @@ interface MediaApi {
         @Header("Authorization") bearer: String,
         @Path("id") id: String,
     ): ResponseBody
+
+    // Admin depolama raporu (Blok 3): "MinIO'da ne kadar yer tutuyoruz, ne tutuyor".
+    @GET("media/admin/storage")
+    suspend fun adminStorage(@Header("Authorization") bearer: String): StorageDto
 }

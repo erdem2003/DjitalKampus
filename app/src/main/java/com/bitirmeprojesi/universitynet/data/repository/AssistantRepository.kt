@@ -1,6 +1,8 @@
 package com.bitirmeprojesi.universitynet.data.repository
 
 import com.bitirmeprojesi.universitynet.data.network.AssistantApi
+import com.bitirmeprojesi.universitynet.data.network.dto.AdminUsageDto
+import com.bitirmeprojesi.universitynet.data.network.dto.IndexJobsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AssistantMessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.ChatRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.ChatResponse
@@ -58,6 +60,14 @@ class AssistantRepository @Inject constructor(
         call { api.deleteConversation(it, id).unit() }
 
     suspend fun deleteAll(): Result<Unit> = call { api.deleteAll(it).unit() }
+
+    // ── Admin panosu (Blok 3) ─────────────────────────────────────────────
+    /** Asistan kullanım + maliyet raporu (yalnız admin; öğrenci/öğretmen 403 alır). */
+    suspend fun adminUsage(gun: Int = 30): Result<AdminUsageDto> = call { api.adminUsage(it, gun) }
+
+    /** İndeksleme kuyruğu / DLQ. status=null → hepsi, "failed" → indekslenemeyenler. */
+    suspend fun adminIndexJobs(status: String? = null): Result<IndexJobsDto> =
+        call { api.adminIndexJobs(it, status) }
 
     private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {
         block(authRepository.freshBearer())

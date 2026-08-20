@@ -1,6 +1,8 @@
 package com.bitirmeprojesi.universitynet.data.network
 
+import com.bitirmeprojesi.universitynet.data.network.dto.AdminUsageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AssistantMessageDto
+import com.bitirmeprojesi.universitynet.data.network.dto.IndexJobsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.ChatRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.ChatResponse
 import com.bitirmeprojesi.universitynet.data.network.dto.RagChatRequest
@@ -89,4 +91,11 @@ interface AssistantApi {
         @Header("Authorization") bearer: String,
         @Body body: RagChatRequest,
     ): RagChatResponse
+
+    // ── Admin panosu (Blok 3) ─────────────────────────────────────────────
+    @GET("assistant/admin/usage")
+    suspend fun adminUsage(@Header("Authorization") bearer: String, @Query("gun") gun: Int = 30): AdminUsageDto
+
+    @GET("assistant/admin/index-jobs")
+    suspend fun adminIndexJobs(@Header("Authorization") bearer: String, @Query("status") status: String? = null): IndexJobsDto
 }

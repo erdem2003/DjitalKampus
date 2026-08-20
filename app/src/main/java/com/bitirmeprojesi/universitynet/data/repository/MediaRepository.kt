@@ -2,6 +2,7 @@ package com.bitirmeprojesi.universitynet.data.repository
 
 import com.bitirmeprojesi.universitynet.data.network.MediaApi
 import com.bitirmeprojesi.universitynet.data.network.dto.MediaDto
+import com.bitirmeprojesi.universitynet.data.network.dto.StorageDto
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -44,5 +45,10 @@ class MediaRepository @Inject constructor(
     /** Belge baytlarını indir (harici uygulamada açmak için). Görsel/video/ses buradan GEÇMEZ (Coil/ExoPlayer). */
     suspend fun download(mediaId: String): Result<ByteArray> = runCatching {
         api.download(authRepository.freshBearer(), mediaId).use { it.bytes() }
+    }
+
+    /** Admin depolama raporu (Blok 3). Sayım metadata'dan gelir; MinIO taranmaz. */
+    suspend fun adminStorage(): Result<StorageDto> = runCatching {
+        api.adminStorage(authRepository.freshBearer())
     }
 }

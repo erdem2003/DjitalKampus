@@ -11,6 +11,7 @@ import com.bitirmeprojesi.universitynet.data.network.dto.CourseUpdate
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentUpdate
+import com.bitirmeprojesi.universitynet.data.network.dto.AdminStudentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.CourseRosterDto
 import com.bitirmeprojesi.universitynet.data.network.dto.DirectoryProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.EnrollmentCreate
@@ -55,6 +56,9 @@ class AcademicRepository @Inject constructor(
 
     // Kim hangi bölümde (Keşfet ekranı — identity rehberiyle user_id'den birleşir).
     suspend fun directory(): Result<List<DirectoryProfileDto>> = call { api.directory(it) }
+
+    /** Admin panosu: tüm öğrenci profilleri (numara dahil). Yalnız admin. */
+    suspend fun adminStudents(): Result<List<AdminStudentDto>> = call { api.adminStudents(it) }
 
     /** Yoklama listesi için öğrenci numaraları (yalnız dersin öğretmeni/admin görebilir). */
     suspend fun courseRoster(courseId: String): Result<List<CourseRosterDto>> = call { api.courseRoster(it, courseId) }

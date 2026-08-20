@@ -7,6 +7,7 @@ import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.SpaceDashboard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -26,6 +27,7 @@ import androidx.navigation.compose.rememberNavController
 import com.bitirmeprojesi.universitynet.ui.home.HomeScreen
 import com.bitirmeprojesi.universitynet.ui.home.admin.dersler.DerslerScreen
 import com.bitirmeprojesi.universitynet.ui.home.admin.kullanicilar.KullanicilarScreen
+import com.bitirmeprojesi.universitynet.ui.home.admin.sistem.SistemScreen
 import com.bitirmeprojesi.universitynet.ui.home.admin.yapi.YapiScreen
 import com.bitirmeprojesi.universitynet.ui.market.MarketScreen
 
@@ -39,10 +41,11 @@ private val adminTabs = listOf(
     AdminTab("dersler", "Dersler", Icons.AutoMirrored.Outlined.MenuBook),
     AdminTab("kullanicilar", "Kullanıcılar", Icons.Outlined.Group),
     AdminTab("pazar", "Pazar", Icons.Outlined.Storefront),
+    AdminTab("sistem", "Sistem", Icons.Outlined.MonitorHeart),
 )
 
 /**
- * Admin panelinin kabuğu: alt gezinme çubuğu + iç NavHost (4 sekme).
+ * Admin panelinin kabuğu: alt gezinme çubuğu + iç NavHost (7 sekme).
  * Her sekme kendi ekranı. onLoggedOut Pano'daki çıkış → dış navigasyona (login) taşınır.
  */
 @Composable
@@ -84,6 +87,8 @@ fun AdminShell(onLoggedOut: () -> Unit) {
             composable("kullanicilar") { KullanicilarScreen() }
             // Admin ilan veremez; şikâyet edilen ilanı detaydan kaldırır.
             composable("pazar") { MarketScreen() }
+            // Sistem: asistan maliyeti + indeksleme kuyruğu + depolama (üç ayrı servisten).
+            composable("sistem") { SistemScreen() }
         }
     }
 }

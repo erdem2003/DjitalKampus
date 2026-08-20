@@ -10,6 +10,7 @@ import com.bitirmeprojesi.universitynet.data.network.dto.CourseUpdate
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentUpdate
+import com.bitirmeprojesi.universitynet.data.network.dto.AdminStudentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.CourseRosterDto
 import com.bitirmeprojesi.universitynet.data.network.dto.DirectoryProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.EnrollmentCreate
@@ -196,6 +197,11 @@ interface AcademicApi {
         @Path("id") courseId: String,
         @Path("teacherId") teacherId: String,
     ): Response<Unit>
+
+    // Admin panosu: TÜM öğrenci profilleri (numara dahil). /directory'ye konulamazdı —
+    // orası girişli herkese açık, numara herkese açılırdı (KVKK).
+    @GET("academic/admin/students")
+    suspend fun adminStudents(@Header("Authorization") bearer: String): List<AdminStudentDto>
 
     // Yoklama listesi: dersin öğrencileri + öğrenci numarası (yalnız dersin öğretmeni/admin)
     @GET("academic/courses/{id}/roster")

@@ -18,6 +18,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PersonAddAlt1
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Inbox
@@ -33,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentDto
+import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileDto
+import com.bitirmeprojesi.universitynet.data.network.dto.TeacherProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
 import com.bitirmeprojesi.universitynet.ui.home.admin.common.AdminCoral
 import com.bitirmeprojesi.universitynet.ui.home.admin.common.AdminIndigo
@@ -89,6 +96,36 @@ fun KullanicilarScreen(viewModel: KullanicilarViewModel = hiltViewModel()) {
             RoleChip("Öğretmen", viewModel.roleFilter == "teacher") { viewModel.setFilter("teacher") }
         }
 
+        // Arama: ad · e-posta · ÖĞRENCİ NUMARASI (süzme mobilde — bkz. ViewModel).
+        OutlinedTextField(
+            value = viewModel.query,
+            onValueChange = viewModel::onQueryChange,
+            placeholder = { Text("Ad, e-posta veya öğrenci no ara") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+
+        // Öğrenci numarası artık zorunlu; eski kayıtlarda eksik olanlar SESSİZ kalmasın.
+        val numarasiz = viewModel.numarasizOgrenciler
+        if (numarasiz.isNotEmpty() && viewModel.query.isBlank()) {
+            Surface(color = AdminCoral.copy(alpha = 0.15f), modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = AdminCoral,
+                         modifier = Modifier.size(18.dp))
+                    Text(
+                        "  ${numarasiz.size} öğrencinin numarası yok — yoklama listesinde numarasız görünürler.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+
         // Hata bandı (yükleme dışı hatalar — örn. oluşturma başarısız)
         viewModel.errorMessage?.let { msg ->
             if (viewModel.users.isNotEmpty() || !viewModel.isLoading) {
@@ -110,16 +147,26 @@ fun KullanicilarScreen(viewModel: KullanicilarViewModel = hiltViewModel()) {
                     SectionError(viewModel.errorMessage!!) { viewModel.loadUsers() }
                 viewModel.users.isEmpty() ->
                     SectionEmpty(Icons.Outlined.Inbox, "Kullanıcı yok.\nOluşturmak için + butonuna dokun.")
+                viewModel.filteredUsers.isEmpty() ->
+                    SectionEmpty(Icons.Filled.Search, "\"${viewModel.query}\" ile eşleşen kullanıcı yok.")
                 else -> LazyColumn(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(viewModel.users, key = { it.id }) { u ->
+                    items(viewModel.filteredUsers, key = { it.id }) { u ->
+                        val numara = viewModel.numberFor(u.id)
                         EntityCard(
                             icon = if (u.role == "teacher") Icons.Outlined.School else Icons.Outlined.Person,
                             accent = if (u.role == "teacher") AdminTeal else AdminIndigo,
-                            title = u.fullName,
-                            subtitle = "${u.email} · ${roleTr(u.role)}",
+                            title = if (u.isBlocked) "${u.fullName} · ENGELLİ" else u.fullName,
+                            // Öğrencide numara alt satırda: aynı adlı iki öğrenci ayırt edilebilsin.
+                            // Numarası yoksa uyarı metni — sessizce boş bırakmak eksikliği gizlerdi.
+                            subtitle = when {
+                                u.role != "student" -> "${u.email} · ${roleTr(u.role)}"
+                                numara != null -> "$numara · ${u.email}"
+                                else -> "Numarası yok · ${u.email}"
+                            },
+                            onClick = { viewModel.openDetail(u) },      // detay kartı
                             trailing = if (u.role == "student") {
                                 { IconButton(onClick = { studentNumberTarget = u }) { Icon(Icons.Outlined.Badge, contentDescription = "Öğrenci no", tint = AdminCoral) } }
                             } else null,
@@ -152,6 +199,15 @@ fun KullanicilarScreen(viewModel: KullanicilarViewModel = hiltViewModel()) {
         CredentialsDialog(cred = cred, onDismiss = viewModel::dismissCredentials)
     }
 
+    viewModel.detay?.let { d ->
+        KullaniciDetayDialog(
+            detay = d,
+            numara = viewModel.numberFor(d.user.id),
+            onBlockToggle = { viewModel.toggleBlock(d.user) },
+            onDismiss = viewModel::closeDetail,
+        )
+    }
+
     studentNumberTarget?.let { student ->
         SingleFieldDialog(
             title = "Öğrenci no · ${student.fullName}",
@@ -160,6 +216,97 @@ fun KullanicilarScreen(viewModel: KullanicilarViewModel = hiltViewModel()) {
             onConfirm = { number -> viewModel.setStudentNumber(student.id, number) { studentNumberTarget = null } },
             onDismiss = { studentNumberTarget = null },
         )
+    }
+}
+
+/**
+ * Kullanıcı detay kartı — role göre AYRI alanlar.
+ *
+ * Ad/e-posta identity'nin, akademik alanlar academic'in verisi; ikisi burada birleşiyor
+ * (gateway aggregation değil MOBİL aggregation — projedeki mevcut desen).
+ */
+@Composable
+private fun KullaniciDetayDialog(
+    detay: KullaniciDetay,
+    numara: String?,
+    onBlockToggle: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val u = detay.user
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(u.fullName) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                DetaySatiri("Rol", roleTr(u.role))
+                DetaySatiri("E-posta", u.email)
+                DetaySatiri("Hesap", if (u.isBlocked) "Engelli" else "Aktif")
+                DetaySatiri("Kayıt", u.createdAt.take(10))
+
+                when {
+                    detay.yukleniyor -> {
+                        Spacer(Modifier.height(12.dp))
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    }
+                    detay.ogrenci != null -> OgrenciDetayi(detay.ogrenci)
+                    detay.ogretmen != null -> OgretmenDetayi(detay.ogretmen)
+                    detay.profilYok && u.role != "admin" -> {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            if (u.role == "student")
+                                "Akademik profili yok — öğrenci numarası ve bölümü atanmamış."
+                            else "Akademik profili yok — öğretmen kendi bilgilerini Ayarlar'dan girer.",
+                            style = MaterialTheme.typography.bodySmall, color = AdminCoral,
+                        )
+                    }
+                }
+                // Liste ile detay aynı numarayı göstermeli: liste toplu uçtan, detay tekil
+                // uçtan besleniyor → ikisi ayrışırsa profil kaydı bozuk demektir.
+                if (u.role == "student" && detay.ogrenci == null && numara != null) {
+                    DetaySatiri("Öğrenci no", numara)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Kapat") } },
+        dismissButton = {
+            // Admin kendini engellemeye çalışırsa backend 400 döner (panel kilitlenmesin).
+            TextButton(onClick = { onBlockToggle(); onDismiss() }) {
+                Icon(if (u.isBlocked) Icons.Outlined.LockOpen else Icons.Outlined.Block,
+                     contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(if (u.isBlocked) "  Engeli kaldır" else "  Engelle")
+            }
+        },
+    )
+}
+
+@Composable
+private fun OgrenciDetayi(p: StudentProfileDto) {
+    Spacer(Modifier.height(6.dp))
+    DetaySatiri("Öğrenci no", p.studentNumber)
+    DetaySatiri("Bölüm", p.departmentName ?: "—")
+    DetaySatiri("Fakülte", p.facultyName ?: "—")
+    DetaySatiri("Sınıf", p.classYear?.let { "$it. sınıf" } ?: "—")
+    p.entryYear?.let { DetaySatiri("Kayıt yılı", "$it") }
+}
+
+@Composable
+private fun OgretmenDetayi(p: TeacherProfileDto) {
+    Spacer(Modifier.height(6.dp))
+    DetaySatiri("Ünvan", p.title ?: "—")
+    DetaySatiri("Bölüm", p.departmentName ?: "—")
+    DetaySatiri("Fakülte", p.facultyName ?: "—")
+    DetaySatiri("Ofis saati", p.officeHours ?: "—")
+    DetaySatiri("Ofis", p.officeRoom ?: "—")
+    p.bio?.takeIf { it.isNotBlank() }?.let { DetaySatiri("Hakkında", it) }
+}
+
+@Composable
+private fun DetaySatiri(etiket: String, deger: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(etiket, style = MaterialTheme.typography.bodySmall,
+             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.4f))
+        Text(deger, style = MaterialTheme.typography.bodyMedium,
+             color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(0.6f))
     }
 }
 

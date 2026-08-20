@@ -1,5 +1,6 @@
 package com.bitirmeprojesi.universitynet.data.network
 
+import com.bitirmeprojesi.universitynet.data.network.dto.BlockRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.AvatarUpdateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.LoginRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.RefreshRequest
@@ -11,6 +12,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.PUT
@@ -79,4 +81,16 @@ interface IdentityApi {
         @Header("Authorization") bearer: String,
         @Path("id") userId: String,
     ): PublicProfileDto
+
+    /**
+     * Hesabı engelle / aç (yalnız admin). Engel ANINDA etkili değil: erişim kararı access
+     * token'ıyla veriliyor ve token DB'ye sormuyor → engellenen kullanıcı en geç token ömrü
+     * (15 dk) kadar sonra dışarıda kalır; /auth/refresh taze `is_blocked` okuyor.
+     */
+    @PATCH("identity/users/{id}/block")
+    suspend fun setBlocked(
+        @Header("Authorization") bearer: String,
+        @Path("id") userId: String,
+        @Body body: BlockRequest,
+    ): UserDto
 }

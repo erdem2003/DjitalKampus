@@ -1,6 +1,7 @@
 package com.bitirmeprojesi.universitynet.data.repository
 
 import com.bitirmeprojesi.universitynet.data.network.IdentityApi
+import com.bitirmeprojesi.universitynet.data.network.dto.BlockRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.RegisterRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
 import javax.inject.Inject
@@ -26,6 +27,10 @@ class AdminUserRepository @Inject constructor(
 
     /** Kullanıcıları listele. role=null → hepsi; "teacher"/"student"/"admin" → filtreli. */
     suspend fun listUsers(role: String? = null): Result<List<UserDto>> = call { api.listUsers(it, role) }
+
+    /** Hesabı engelle/aç. Admin kendini engellerse backend 400 döner (kilitlenme koruması). */
+    suspend fun setBlocked(userId: String, blocked: Boolean): Result<UserDto> =
+        call { api.setBlocked(it, userId, BlockRequest(blocked)) }
 
     private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {
         block(authRepository.freshBearer())
