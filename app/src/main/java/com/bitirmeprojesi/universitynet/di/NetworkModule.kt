@@ -13,6 +13,7 @@ import com.bitirmeprojesi.universitynet.data.network.MediaApi
 import com.bitirmeprojesi.universitynet.data.network.MeetingApi
 import com.bitirmeprojesi.universitynet.data.network.MessagingApi
 import com.bitirmeprojesi.universitynet.data.network.NotificationApi
+import com.bitirmeprojesi.universitynet.data.network.SystemApi
 import com.bitirmeprojesi.universitynet.data.network.RealtimeApi
 import com.google.gson.Gson
 import dagger.Module
@@ -161,6 +162,13 @@ object NetworkModule {
     @Singleton
     fun provideMeetingApi(retrofit: Retrofit): MeetingApi =
         retrofit.create(MeetingApi::class.java)
+
+    // SystemApi — Blok 3+ "Sistem" panosu: 11 servisin /health + /ready + /admin/ops.
+    // Aynı gateway base URL; yol segmenti @Path ile veriliyor (servis başına metot yok).
+    @Provides
+    @Singleton
+    fun provideSystemApi(retrofit: Retrofit): SystemApi =
+        retrofit.create(SystemApi::class.java)
 
     // NotificationApi — cihaz token kaydı + bildirim listesi, aynı gateway base URL.
     @Provides

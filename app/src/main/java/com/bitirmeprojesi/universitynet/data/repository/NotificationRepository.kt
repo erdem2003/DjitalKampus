@@ -2,6 +2,7 @@ package com.bitirmeprojesi.universitynet.data.repository
 
 import com.bitirmeprojesi.universitynet.data.network.NotificationApi
 import com.bitirmeprojesi.universitynet.data.network.dto.NotificationDto
+import com.bitirmeprojesi.universitynet.data.network.dto.NotificationStatsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.PreferenceUpdateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.PreferencesDto
 import retrofit2.HttpException
@@ -33,6 +34,9 @@ class NotificationRepository @Inject constructor(
     /** Tek türü aç/kapat. Sunucu güncel listeyi geri döndürür → ekran tek kaynaktan beslenir. */
     suspend fun setPreference(tur: String, acik: Boolean): Result<PreferencesDto> =
         call { api.setPreference(it, PreferenceUpdateRequest(tur, acik)) }
+
+    /** Bildirim sağlığı raporu (yalnız admin). */
+    suspend fun adminStats(gun: Int = 30): Result<NotificationStatsDto> = call { api.adminStats(it, gun) }
 
     private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {
         block(auth.freshBearer())

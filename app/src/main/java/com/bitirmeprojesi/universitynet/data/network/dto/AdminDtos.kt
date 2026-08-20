@@ -27,6 +27,14 @@ data class AdminUsageDto(
     val fiyatlandirma: String = "",
     val gunler: List<AdminUsageDayDto> = emptyList(),
     @SerializedName("en_cok_kullananlar") val enCokKullananlar: List<AdminUsageUserDto> = emptyList(),
+    // "Hangi araç kaç kez çağrıldı" — asistanın ne YAPTIĞINI gösteren tek veri.
+    // Hiç çağrılmayan araç ürün sinyali: ya ihtiyaç yok ya da model onu seçemiyor.
+    val araclar: List<ToolUsageDto> = emptyList(),
+)
+
+data class ToolUsageDto(
+    val arac: String = "",
+    val adet: Int = 0,
 )
 
 data class AdminUsageDayDto(
@@ -50,6 +58,25 @@ data class AdminUsageUserDto(
 data class IndexJobsDto(
     val sayaclar: Map<String, Int> = emptyMap(),
     val isler: List<IndexJobDto> = emptyList(),
+    // Kuyruk "ne bekliyor", indeks "ne birikti" — panoda yan yana duruyorlar.
+    val indeks: IndexHealthDto? = null,
+)
+
+data class IndexHealthDto(
+    val materyal: Int = 0,
+    @SerializedName("ders_ozeti") val dersOzeti: Int = 0,
+    val parca: Int = 0,
+    // BAYAT: başka bir gömme modeliyle indekslenmiş. Hata VERMEZ, sessizce yanlış sonuç
+    // verir — bu yüzden sayının görünür olması ve tek düğmeyle düzeltilebilmesi gerekiyor.
+    val bayat: Int = 0,
+    @SerializedName("guncel_model") val guncelModel: String = "",
+    @SerializedName("son_indeks") val sonIndeks: String? = null,
+    val modeller: List<IndexModelDto> = emptyList(),
+)
+
+data class IndexModelDto(
+    @SerializedName("model_adi") val modelAdi: String = "",
+    val adet: Int = 0,
 )
 
 data class IndexJobDto(
@@ -63,6 +90,10 @@ data class IndexJobDto(
     val attempts: Int = 0,
     @SerializedName("max_attempts") val maxAttempts: Int = 3,
     @SerializedName("last_error") val lastError: String? = null,
+    // Bekleyen/çalışan işte asıl merak edilen iki şey: ne zaman denenecek, kim kilitledi.
+    @SerializedName("next_attempt_at") val nextAttemptAt: String? = null,
+    @SerializedName("locked_by") val lockedBy: String? = null,
+    @SerializedName("created_at") val createdAt: String? = null,
     @SerializedName("updated_at") val updatedAt: String = "",
 )
 
@@ -73,6 +104,26 @@ data class StorageDto(
     @SerializedName("turlere_gore") val turlereGore: List<StorageRowDto> = emptyList(),
     @SerializedName("kapsama_gore") val kapsamaGore: List<StorageRowDto> = emptyList(),
     @SerializedName("en_cok_yukleyenler") val enCokYukleyenler: List<StorageOwnerDto> = emptyList(),
+    // Toplamlar "disk doldu"yu söyler, ne yapılacağını söylemez → tek tek en büyükler.
+    @SerializedName("en_buyuk") val enBuyuk: List<BigFileDto> = emptyList(),
+    @SerializedName("gunluk_buyume") val gunlukBuyume: List<StorageGrowthDto> = emptyList(),
+)
+
+data class BigFileDto(
+    val id: String = "",
+    @SerializedName("original_name") val originalName: String? = null,
+    val kind: String = "",
+    @SerializedName("content_type") val contentType: String? = null,
+    @SerializedName("size_bytes") val sizeBytes: Long = 0,
+    @SerializedName("owner_id") val ownerId: String = "",
+    @SerializedName("scope_type") val scopeType: String? = null,
+    @SerializedName("created_at") val createdAt: String = "",
+)
+
+data class StorageGrowthDto(
+    val gun: String = "",
+    val dosya: Int = 0,
+    val bayt: Long = 0,
 )
 
 data class StorageRowDto(

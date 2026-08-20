@@ -2,6 +2,7 @@ package com.bitirmeprojesi.universitynet.data.network
 
 import com.bitirmeprojesi.universitynet.data.network.dto.DeviceTokenRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.NotificationDto
+import com.bitirmeprojesi.universitynet.data.network.dto.NotificationStatsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.PreferenceUpdateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.PreferencesDto
 import com.bitirmeprojesi.universitynet.data.network.dto.UnreadCountDto
@@ -61,4 +62,11 @@ interface NotificationApi {
         @Header("Authorization") bearer: String,
         @Body body: PreferenceUpdateRequest,
     ): PreferencesDto
+
+    // Bildirim sağlığı (Blok 3+): üretim + tür kırılımı + KAÇ KULLANICI push alabiliyor.
+    @GET("notification/admin/stats")
+    suspend fun adminStats(
+        @Header("Authorization") bearer: String,
+        @Query("gun") gun: Int = 30,
+    ): NotificationStatsDto
 }

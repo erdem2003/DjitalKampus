@@ -2,6 +2,8 @@ package com.bitirmeprojesi.universitynet.data.repository
 
 import com.bitirmeprojesi.universitynet.data.network.AssistantApi
 import com.bitirmeprojesi.universitynet.data.network.dto.AdminUsageDto
+import com.bitirmeprojesi.universitynet.data.network.dto.ReindexRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.ReindexResponse
 import com.bitirmeprojesi.universitynet.data.network.dto.IndexJobsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AssistantMessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.ChatRequest
@@ -68,6 +70,13 @@ class AssistantRepository @Inject constructor(
     /** İndeksleme kuyruğu / DLQ. status=null → hepsi, "failed" → indekslenemeyenler. */
     suspend fun adminIndexJobs(status: String? = null): Result<IndexJobsDto> =
         call { api.adminIndexJobs(it, status) }
+
+    /**
+     * Yeniden indeksle. [materialId] null ise BAYAT olanların hepsi kuyruğa alınır.
+     * İşi YAPMAZ, yalnız kuyruğa koyar — indexer worker'ı sırası gelince alır.
+     */
+    suspend fun reindex(materialId: String? = null): Result<ReindexResponse> =
+        call { api.reindex(it, ReindexRequest(materialId)) }
 
     private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {
         block(authRepository.freshBearer())

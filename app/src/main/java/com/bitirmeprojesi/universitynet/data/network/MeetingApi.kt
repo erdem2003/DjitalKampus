@@ -6,6 +6,7 @@ import com.bitirmeprojesi.universitynet.data.network.dto.KickRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.CallCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingDto
+import com.bitirmeprojesi.universitynet.data.network.dto.MeetingStatsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SummaryDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SummaryUpdateRequest
 import retrofit2.Response
@@ -162,4 +163,8 @@ interface MeetingApi {
         @Header("Authorization") bearer: String,
         @Path("id") id: String,
     ): List<AttendanceRowDto>
+
+    // Canlı ders altyapısının sağlığı (Blok 3+): webhook · transkript · özet · kayıt.
+    @GET("meeting/admin/stats")
+    suspend fun adminStats(@Header("Authorization") bearer: String): MeetingStatsDto
 }

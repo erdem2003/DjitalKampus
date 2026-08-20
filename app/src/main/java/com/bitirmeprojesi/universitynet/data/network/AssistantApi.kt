@@ -6,6 +6,8 @@ import com.bitirmeprojesi.universitynet.data.network.dto.IndexJobsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.ChatRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.ChatResponse
 import com.bitirmeprojesi.universitynet.data.network.dto.RagChatRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.ReindexRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.ReindexResponse
 import com.bitirmeprojesi.universitynet.data.network.dto.RagChatResponse
 import com.bitirmeprojesi.universitynet.data.network.dto.ConversationDto
 import com.bitirmeprojesi.universitynet.data.network.dto.VoiceResponse
@@ -98,4 +100,11 @@ interface AssistantApi {
 
     @GET("assistant/admin/index-jobs")
     suspend fun adminIndexJobs(@Header("Authorization") bearer: String, @Query("status") status: String? = null): IndexJobsDto
+
+    /** Yeniden indeksleme kuyruğuna al (admin). material_id boş → BAYAT olanların hepsi. */
+    @POST("assistant/rag/reindex")
+    suspend fun reindex(
+        @Header("Authorization") bearer: String,
+        @Body body: ReindexRequest,
+    ): ReindexResponse
 }

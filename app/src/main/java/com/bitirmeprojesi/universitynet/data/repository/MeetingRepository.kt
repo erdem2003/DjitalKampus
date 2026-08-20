@@ -7,6 +7,7 @@ import com.bitirmeprojesi.universitynet.data.network.dto.KickRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.CallCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingDto
+import com.bitirmeprojesi.universitynet.data.network.dto.MeetingStatsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SummaryContentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SummaryDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SummaryUpdateRequest
@@ -82,6 +83,9 @@ class MeetingRepository @Inject constructor(
 
     suspend fun approveSummary(meetingId: String): Result<SummaryDto> =
         call { api.approveSummary(it, meetingId) }
+
+    /** Canlı ders altyapı sağlığı (yalnız admin) — webhook/transkript/özet DLQ'ları. */
+    suspend fun adminStats(): Result<MeetingStatsDto> = call { api.adminStats(it) }
 
     private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {
         block(authRepository.freshBearer())
