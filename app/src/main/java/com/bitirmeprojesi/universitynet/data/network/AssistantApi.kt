@@ -4,12 +4,17 @@ import com.bitirmeprojesi.universitynet.data.network.dto.AssistantMessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.ChatRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.ChatResponse
 import com.bitirmeprojesi.universitynet.data.network.dto.ConversationDto
+import com.bitirmeprojesi.universitynet.data.network.dto.VoiceResponse
+import com.bitirmeprojesi.universitynet.data.network.dto.VoiceSessionDto
+import okhttp3.MultipartBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -28,6 +33,24 @@ interface AssistantApi {
         @Header("Authorization") bearer: String,
         @Body body: ChatRequest,
     ): ChatResponse
+
+    /**
+     * Sesli soru → sesli cevap. Ses `multipart` ile gider, cevabın sesi `media_id`
+     * olarak döner (mobil onu mevcut auth'lu oynatıcıyla çalar).
+     *
+     * `chat` ile aynı uzun zaman aşımı geçerli: STT + ajan + TTS arka arkaya.
+     */
+    @Multipart
+    @POST("assistant/voice")
+    suspend fun voice(
+        @Header("Authorization") bearer: String,
+        @Part file: MultipartBody.Part,
+        @Query("conversation_id") conversationId: String? = null,
+    ): VoiceResponse
+
+    /** Faz 2: gerçek zamanlı sesli oturum için LiveKit odası + token. */
+    @POST("assistant/voice/session")
+    suspend fun voiceSession(@Header("Authorization") bearer: String): VoiceSessionDto
 
     @GET("assistant/conversations")
     suspend fun conversations(

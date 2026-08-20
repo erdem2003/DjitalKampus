@@ -5,6 +5,11 @@ import com.bitirmeprojesi.universitynet.data.network.dto.AssistantMessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.ChatRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.ChatResponse
 import com.bitirmeprojesi.universitynet.data.network.dto.ConversationDto
+import com.bitirmeprojesi.universitynet.data.network.dto.VoiceResponse
+import com.bitirmeprojesi.universitynet.data.network.dto.VoiceSessionDto
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 import retrofit2.Response
 import javax.inject.Inject
@@ -18,6 +23,16 @@ class AssistantRepository @Inject constructor(
 ) {
     suspend fun chat(message: String, conversationId: String? = null): Result<ChatResponse> =
         call { api.chat(it, ChatRequest(conversationId = conversationId, message = message)) }
+
+    /** Kaydedilmiş sesi gönderir. Biçim `SesKaydedici` ile aynı: m4a / audio/mp4. */
+    suspend fun voice(sesBaytlari: ByteArray, conversationId: String? = null): Result<VoiceResponse> =
+        call {
+            val govde = sesBaytlari.toRequestBody("audio/mp4".toMediaTypeOrNull())
+            val parca = MultipartBody.Part.createFormData("file", "soru.m4a", govde)
+            api.voice(it, parca, conversationId)
+        }
+
+    suspend fun voiceSession(): Result<VoiceSessionDto> = call { api.voiceSession(it) }
 
     suspend fun conversations(): Result<List<ConversationDto>> = call { api.conversations(it) }
 

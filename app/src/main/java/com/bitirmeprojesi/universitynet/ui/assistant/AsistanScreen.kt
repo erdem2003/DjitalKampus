@@ -1,6 +1,15 @@
 package com.bitirmeprojesi.universitynet.ui.assistant
 
+import android.Manifest
+import android.content.pm.PackageManager
+
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -36,6 +45,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -45,6 +61,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +77,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.bitirmeprojesi.universitynet.ui.meeting.aramaViewModel
 import com.bitirmeprojesi.universitynet.ui.theme.BrandDeep
 
 /**
@@ -76,16 +94,44 @@ import com.bitirmeprojesi.universitynet.ui.theme.BrandDeep
 fun AsistanScreen(
     onBack: () -> Unit,
     vm: AsistanViewModel = hiltViewModel(),
+    sesVm: AsistanSesViewModel = hiltViewModel(),
 ) {
+    // Arama katmanıyla AYNI örnek: "arama sürerken sesli asistan açılmasın" kuralı
+    // ancak gerçek çağrı durumunu görebilirsek uygulanabilir.
+    val aramaVm = aramaViewModel()
     var gecmisAcik by remember { mutableStateOf(false) }
     var silmeOnayi by remember { mutableStateOf(false) }
     val liste = rememberLazyListState()
+
+    // Mikrofon izni. Asistan ekranında ŞU ANA KADAR hiç izin istenmiyordu — sesli mod
+    // olmadan gerekmiyordu. Kalıp `MessagesScreen`'deki sesli mesaj kaydının aynısı.
+    val context = LocalContext.current
+    var mikrofonIzni by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val izinIsteyici = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { verildi -> mikrofonIzni = verildi }
+
+    // Ekrandan çıkarken yarım kayıt kalmasın (mikrofon serbest bırakılsın).
+    DisposableEffect(Unit) { onDispose { vm.kayitIptal() } }
 
     BackHandler(enabled = gecmisAcik) { gecmisAcik = false }
 
     // Yeni mesaj gelince en alta kay.
     LaunchedEffect(vm.mesajlar.size) {
         if (vm.mesajlar.isNotEmpty()) liste.animateScrollToItem(vm.mesajlar.lastIndex)
+    }
+
+    // CANLI SESLİ MOD: açıkken tam ekranı kaplıyor. Yazılı sohbet altta duruyor,
+    // kapatınca aynı yerden devam ediliyor.
+    if (sesVm.durum != SesDurumu.KAPALI) {
+        BackHandler { sesVm.kapat() }
+        CanliSesEkrani(sesVm)
+        return
     }
 
     if (gecmisAcik) {
@@ -103,7 +149,13 @@ fun AsistanScreen(
         ) {
             AsistanBaslik(
                 kalanHak = vm.kalanHak,
+                sesliCevap = vm.sesliCevap,
                 onBack = onBack,
+                onSesDegistir = vm::sesliCevabiDegistir,
+                onCanliMod = {
+                    if (mikrofonIzni) sesVm.sesliModuAc(aramaVm)
+                    else izinIsteyici.launch(Manifest.permission.RECORD_AUDIO)
+                },
                 onGecmis = { gecmisAcik = true },
                 onYeni = { vm.yeniKonusma() },
             )
@@ -118,7 +170,9 @@ fun AsistanScreen(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(vm.mesajlar) { mesaj -> Baloncuk(mesaj, vm.adim) }
+                        items(vm.mesajlar) { mesaj ->
+                            Baloncuk(mesaj, vm.adim, onSesiCal = vm::sesiCal)
+                        }
                     }
                 }
             }
@@ -140,8 +194,18 @@ fun AsistanScreen(
             GirdiSatiri(
                 metin = vm.girdi,
                 gonderiliyor = vm.gonderiliyor,
+                kayitYapiliyor = vm.kayitYapiliyor,
+                kayitSaniye = vm.kayitSaniye,
                 onDegisti = vm::girdiDegisti,
                 onGonder = vm::gonder,
+                onKayitBasla = {
+                    // İzin yoksa ilk basışta istenir; o sefer kayıt YAPILMAZ
+                    // (MessagesScreen'deki sesli mesajın davranışının aynısı).
+                    if (mikrofonIzni) vm.kayitBaslat()
+                    else izinIsteyici.launch(Manifest.permission.RECORD_AUDIO)
+                },
+                onKayitBitir = vm::kayitBitirVeGonder,
+                onKayitIptal = vm::kayitIptal,
             )
         }
     }
@@ -165,7 +229,10 @@ fun AsistanScreen(
 @Composable
 private fun AsistanBaslik(
     kalanHak: Int?,
+    sesliCevap: Boolean,
     onBack: () -> Unit,
+    onSesDegistir: () -> Unit,
+    onCanliMod: () -> Unit,
     onGecmis: () -> Unit,
     onYeni: () -> Unit,
 ) {
@@ -195,6 +262,19 @@ private fun AsistanBaslik(
                     fontSize = 12.sp,
                 )
             }
+            // Canlı sesli mod (Faz 2) — kesintisiz konuşma.
+            IconButton(onClick = onCanliMod) {
+                Icon(Icons.Filled.GraphicEq, "Canlı sesli konuşma", tint = Color.White)
+            }
+            // Sesli cevap anahtarı: kütüphanede/derste sesli cevap istenmeyebilir.
+            IconButton(onClick = onSesDegistir) {
+                Icon(
+                    if (sesliCevap) Icons.AutoMirrored.Filled.VolumeUp
+                    else Icons.AutoMirrored.Filled.VolumeOff,
+                    if (sesliCevap) "Sesli cevap açık" else "Sesli cevap kapalı",
+                    tint = Color.White,
+                )
+            }
             IconButton(onClick = onYeni) {
                 Icon(Icons.Filled.Add, "Yeni konuşma", tint = Color.White)
             }
@@ -207,7 +287,8 @@ private fun AsistanBaslik(
 
 // ── Baloncuk ─────────────────────────────────────────────────────────────────
 @Composable
-private fun Baloncuk(mesaj: AsistanMesaji, adimMetni: String?) {
+private fun Baloncuk(mesaj: AsistanMesaji, adimMetni: String?,
+                     onSesiCal: (String) -> Unit = {}) {
     val benim = mesaj.rol == "user"
     Column(
         Modifier.fillMaxWidth(),
@@ -242,11 +323,29 @@ private fun Baloncuk(mesaj: AsistanMesaji, adimMetni: String?) {
 
         // Araç rozetleri: cevabın hangi kaynaktan geldiğini gösterir. Asistanın en büyük
         // riski uydurma; "nereden aldım"ı göstermek kullanıcıya doğrulama imkânı veriyor.
-        if (mesaj.araclar.isNotEmpty()) {
+        if (mesaj.araclar.isNotEmpty() || mesaj.sesMediaId != null) {
             Row(
                 Modifier.padding(top = 4.dp, start = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                // Sesli cevabı tekrar dinle. Otomatik oynatma kapalıyken tek dinleme yolu bu.
+                mesaj.sesMediaId?.let { id ->
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            .clickable { onSesiCal(id) }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, "Tekrar dinle",
+                             tint = MaterialTheme.colorScheme.primary,
+                             modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("Dinle", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
                 mesaj.araclar.take(3).forEach { arac ->
                     Text(
                         AsistanViewModel.aracRozeti(arac),
@@ -342,8 +441,13 @@ private fun BosDurum(onOrnek: (String) -> Unit) {
 private fun GirdiSatiri(
     metin: String,
     gonderiliyor: Boolean,
+    kayitYapiliyor: Boolean,
+    kayitSaniye: Int,
     onDegisti: (String) -> Unit,
     onGonder: () -> Unit,
+    onKayitBasla: () -> Unit,
+    onKayitBitir: () -> Unit,
+    onKayitIptal: () -> Unit,
 ) {
     Row(
         Modifier
@@ -352,35 +456,88 @@ private fun GirdiSatiri(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OutlinedTextField(
-            value = metin,
-            onValueChange = onDegisti,
-            modifier = Modifier.weight(1f),
-            placeholder = { Text("Bir şey sor…") },
-            shape = RoundedCornerShape(24.dp),
-            maxLines = 4,
-            enabled = !gonderiliyor,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-        )
+        // TUZAK (sesli mesajda yaşandı): kayıt sürerken SAĞDAKİ düğme mount'ta KALMALI.
+        // Yerine başka bir composable koyulursa basılı-tut jesti iptal olur ve parmak
+        // kalkmadan kayıt biter. O yüzden değişen yalnız SOLDAKİ alan.
+        Box(Modifier.weight(1f)) {
+            if (kayitYapiliyor) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(MaterialTheme.colorScheme.errorContainer)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(9.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.error),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "%d:%02d".format(kayitSaniye / 60, kayitSaniye % 60),
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "Bırakınca gönderilir",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
+                    )
+                }
+            } else {
+                OutlinedTextField(
+                    value = metin,
+                    onValueChange = onDegisti,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Bir şey sor…") },
+                    shape = RoundedCornerShape(24.dp),
+                    maxLines = 4,
+                    enabled = !gonderiliyor,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                )
+            }
+        }
+
         Spacer(Modifier.width(8.dp))
+
+        // Metin varsa GÖNDER, boşsa MİKROFON — WhatsApp kalıbı.
+        val yaziVar = metin.isNotBlank()
         Box(
             Modifier
                 .size(48.dp)
                 .clip(CircleShape)
                 .background(
-                    if (metin.isBlank() || gonderiliyor) MaterialTheme.colorScheme.surfaceVariant
-                    else MaterialTheme.colorScheme.primary,
+                    when {
+                        kayitYapiliyor -> MaterialTheme.colorScheme.error
+                        gonderiliyor -> MaterialTheme.colorScheme.surfaceVariant
+                        else -> MaterialTheme.colorScheme.primary
+                    },
                 )
-                .clickable(enabled = metin.isNotBlank() && !gonderiliyor) { onGonder() },
+                .then(
+                    if (yaziVar || gonderiliyor) Modifier
+                    else Modifier.pointerInput(Unit) {
+                        detectTapGestures(
+                            onPress = {
+                                onKayitBasla()
+                                // `tryAwaitRelease` false → jest iptal (parmak sürüklendi)
+                                if (tryAwaitRelease()) onKayitBitir() else onKayitIptal()
+                            },
+                        )
+                    },
+                )
+                .then(
+                    if (yaziVar && !gonderiliyor)
+                        Modifier.clickable { onGonder() }
+                    else Modifier,
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            if (gonderiliyor) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(
-                    Icons.AutoMirrored.Filled.Send, "Gönder",
-                    tint = if (metin.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else Color.White,
-                )
+            when {
+                gonderiliyor -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                yaziVar -> Icon(Icons.AutoMirrored.Filled.Send, "Gönder", tint = Color.White)
+                else -> Icon(Icons.Filled.Mic, "Basılı tutup konuş", tint = Color.White)
             }
         }
     }
@@ -447,6 +604,85 @@ private fun GecmisEkrani(vm: AsistanViewModel, onKapat: () -> Unit, onTumunuSil:
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+
+// ── Canlı sesli mod (Faz 2) ──────────────────────────────────────────────────
+/**
+ * Kesintisiz konuşma ekranı. Bilerek SADE: burada okunacak bir şey yok, kullanıcı
+ * telefonu kulağına götürmüş ya da hoparlörden konuşuyor. Ekranın tek işi durumu
+ * söylemek ve kapatma yolunu göstermek.
+ */
+@Composable
+private fun CanliSesEkrani(sesVm: AsistanSesViewModel) {
+    val gecis = rememberInfiniteTransition(label = "nabiz")
+    val olcek by gecis.animateFloat(
+        initialValue = 0.92f, targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Reverse),
+        label = "olcek",
+    )
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(BrandDeep, Color(0xFF17131F)))),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier
+                .size((132 * if (sesVm.durum == SesDurumu.DINLIYOR) olcek else 1f).dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.AutoAwesome, null, tint = Color.White,
+                 modifier = Modifier.size(52.dp))
+        }
+
+        Spacer(Modifier.height(28.dp))
+        Text(
+            when (sesVm.durum) {
+                SesDurumu.BAGLANIYOR -> "Bağlanıyor…"
+                SesDurumu.DINLIYOR -> "Seni dinliyorum"
+                SesDurumu.HATA -> "Bağlanamadı"
+                SesDurumu.KAPALI -> ""
+            },
+            color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            sesVm.hata ?: "Konuşmaya başlayabilirsin — sözümü kesebilirsin.",
+            color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp,
+        )
+
+        Spacer(Modifier.height(48.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            // Sessize al: ajan konuşurken kullanıcı arkadaki gürültüyü göndermek istemeyebilir.
+            Box(
+                Modifier
+                    .size(60.dp).clip(CircleShape)
+                    .background(Color.White.copy(alpha = if (sesVm.mikrofonAcik) 0.16f else 0.34f))
+                    .clickable { sesVm.mikrofonuDegistir() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (sesVm.mikrofonAcik) Icons.Filled.Mic else Icons.Filled.MicOff,
+                    if (sesVm.mikrofonAcik) "Sessize al" else "Sesi aç",
+                    tint = Color.White,
+                )
+            }
+            Box(
+                Modifier
+                    .size(60.dp).clip(CircleShape)
+                    .background(Color(0xFFE5484D))
+                    .clickable { sesVm.kapat() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.Close, "Sesli modu kapat", tint = Color.White)
             }
         }
     }

@@ -40,3 +40,34 @@ data class AssistantMessageDto(
     @SerializedName("used_tools") val usedTools: List<String>? = null,
     @SerializedName("created_at") val createdAt: String? = null,
 )
+
+/**
+ * `POST /assistant/voice` yanıtı.
+ *
+ * `question` = sunucunun sesimizden ÇIKARDIĞI metin. Ekranda göstermek şart: kullanıcı
+ * ne anlaşıldığını görmeden yanlış cevabın sebebini anlayamaz.
+ * `audioMediaId` null olabilir — ses üretilemediyse cevap yalnız yazıyla gelir.
+ */
+data class VoiceResponse(
+    @SerializedName("conversation_id") val conversationId: String,
+    val question: String,
+    val answer: String,
+    @SerializedName("used_tools") val usedTools: List<String>? = null,
+    @SerializedName("audio_media_id") val audioMediaId: String? = null,
+    @SerializedName("remaining_today") val remainingToday: Int = 0,
+)
+
+/**
+ * `POST /assistant/voice/session` yanıtı — Faz 2, gerçek zamanlı sesli oturum.
+ *
+ * Mobil bu `url` + `token` ile LiveKit odasına giriyor; ses ajanı worker'ı da
+ * sunucu tarafından aynı odaya çağrılıyor. Ses artık istek/yanıt değil, iki yönlü
+ * sürekli akış — söz kesme (barge-in) bu yüzden mümkün.
+ */
+data class VoiceSessionDto(
+    @SerializedName("session_id") val sessionId: String,
+    val room: String,
+    val url: String,
+    val token: String,
+    @SerializedName("expires_in") val expiresIn: Int = 0,
+)

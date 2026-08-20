@@ -4,12 +4,28 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import android.content.Context
+import androidx.annotation.OptIn as AndroidOptIn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.bitirmeprojesi.universitynet.data.network.dto.ConversationDto
 import com.bitirmeprojesi.universitynet.data.repository.AssistantRepository
 import com.bitirmeprojesi.universitynet.data.socket.AppSocketManager
+import com.bitirmeprojesi.universitynet.di.MediaAuthClient
+import com.bitirmeprojesi.universitynet.di.NetworkModule
+import com.bitirmeprojesi.universitynet.util.SesKaydedici
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
 import javax.inject.Inject
@@ -21,13 +37,23 @@ data class AsistanMesaji(
     val araclar: List<String> = emptyList(),
     /** Cevap beklenirken gösterilen geçici baloncuk; gelince gerçeğiyle değişir. */
     val bekliyor: Boolean = false,
+    /** Sesli cevabın media_id'si. null → yalnız yazılı cevap (ya da kullanıcı mesajı). */
+    val sesMediaId: String? = null,
 )
 
 @HiltViewModel
 class AsistanViewModel @Inject constructor(
     private val repo: AssistantRepository,
     private val socket: AppSocketManager,
+    @ApplicationContext private val appContext: Context,
+    // Sesli cevap media-service'te `private` kapsamda duruyor → indirmek için token
+    // gerekiyor. Bu istemciyi Coil ve ExoPlayer zaten paylaşıyor.
+    @MediaAuthClient private val mediaAuthClient: OkHttpClient,
 ) : ViewModel() {
+
+    private val kaydedici = SesKaydedici(appContext, altKlasor = "asistan")
+    private var oynatici: ExoPlayer? = null
+    private var sayacIsi: Job? = null
 
     // Projenin genel çizgisi: StateFlow değil düz `mutableStateOf` (bkz. diğer VM'ler).
     val mesajlar = mutableStateListOf<AsistanMesaji>()
@@ -48,6 +74,14 @@ class AsistanViewModel @Inject constructor(
     var adim by mutableStateOf<String?>(null)
         private set
     var kalanHak by mutableStateOf<Int?>(null)
+        private set
+    /** Mikrofon basılı, kayıt sürüyor. */
+    var kayitYapiliyor by mutableStateOf(false)
+        private set
+    var kayitSaniye by mutableStateOf(0)
+        private set
+    /** Sesli cevaplar otomatik çalsın mı (kullanıcı kapatabilir). */
+    var sesliCevap by mutableStateOf(true)
         private set
 
     init {
@@ -97,6 +131,118 @@ class AsistanViewModel @Inject constructor(
         }
     }
 
+    // ── Sesli mod (Faz 1: bas-konuş) ─────────────────────────────────────────
+
+    fun sesliCevabiDegistir() {
+        sesliCevap = !sesliCevap
+        if (!sesliCevap) oynatici?.pause()
+    }
+
+    /** Mikrofona basıldı. İzin ekranda alınmış olmalı (bkz. AsistanScreen). */
+    fun kayitBaslat() {
+        if (kayitYapiliyor || gonderiliyor) return
+        if (kaydedici.baslat("soru") == null) {
+            hata = "Kayıt başlatılamadı. Mikrofon izni verildi mi?"
+            return
+        }
+        kayitYapiliyor = true
+        kayitSaniye = 0
+        hata = null
+        sayacIsi = viewModelScope.launch {
+            while (kayitYapiliyor) { delay(1000); kayitSaniye++ }
+        }
+    }
+
+    /** Parmak kalktı: kaydı durdur, sunucuya gönder, cevabı çal. */
+    fun kayitBitirVeGonder() {
+        if (!kayitYapiliyor) return
+        val saniye = kayitSaniye
+        val dosya = kaydediciDurdur()
+        // 1 saniyeden kısa kayıt neredeyse her zaman kazadır (düğmeye değdi).
+        // Sunucuya gönderip "anlayamadım" cevabı almak, kotadan hak yakardı.
+        if (dosya == null || saniye < 1 || !dosya.exists() || dosya.length() == 0L) {
+            runCatching { dosya?.delete() }
+            return
+        }
+
+        mesajlar.add(AsistanMesaji("assistant", "", bekliyor = true))
+        gonderiliyor = true
+        adim = null
+
+        viewModelScope.launch {
+            val baytlar = withContext(Dispatchers.IO) {
+                runCatching { dosya.readBytes() }.getOrNull()
+            }
+            runCatching { dosya.delete() }      // ham ses telefonda da kalmasın
+
+            if (baytlar == null) {
+                if (mesajlar.isNotEmpty() && mesajlar.last().bekliyor) {
+                    mesajlar.removeAt(mesajlar.lastIndex)
+                }
+                hata = "Kayıt okunamadı."
+                gonderiliyor = false
+                return@launch
+            }
+
+            val sonuc = repo.voice(baytlar, aktifKonusmaId)
+            if (mesajlar.isNotEmpty() && mesajlar.last().bekliyor) {
+                mesajlar.removeAt(mesajlar.lastIndex)
+            }
+
+            sonuc.onSuccess { cevap ->
+                aktifKonusmaId = cevap.conversationId
+                kalanHak = cevap.remainingToday
+                // Sunucunun ANLADIĞI metni gösteriyoruz, kullanıcının söylediğini değil —
+                // yanlış anlaşılma ancak böyle fark edilir.
+                mesajlar.add(AsistanMesaji("user", cevap.question))
+                mesajlar.add(AsistanMesaji("assistant", cevap.answer,
+                                           cevap.usedTools.orEmpty(),
+                                           sesMediaId = cevap.audioMediaId))
+                if (sesliCevap) cevap.audioMediaId?.let { sesiCal(it) }
+                konusmalariYukle()
+            }.onFailure { hata = hataMetni(it) }
+
+            gonderiliyor = false
+            adim = null
+        }
+    }
+
+    /** Kaydı iptal et (parmağı kaydırıp bırakma / ekrandan çıkma). */
+    fun kayitIptal() {
+        if (!kayitYapiliyor) return
+        kaydediciDurdur()?.let { runCatching { it.delete() } }
+    }
+
+    private fun kaydediciDurdur(): java.io.File? {
+        kayitYapiliyor = false
+        sayacIsi?.cancel(); sayacIsi = null
+        return kaydedici.durdur()
+    }
+
+    /**
+     * Sesli cevabı çalar. Tek oynatıcı yeniden kullanılıyor — her cevapta yeni bir
+     * ExoPlayer kurmak codec'leri baştan açmak demek ve eskisi sızardı.
+     */
+    @AndroidOptIn(UnstableApi::class)
+    fun sesiCal(mediaId: String) {
+        val p = oynatici ?: ExoPlayer.Builder(appContext)
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(OkHttpDataSource.Factory(mediaAuthClient)))
+            .build().also { oynatici = it }
+        p.setMediaItem(MediaItem.fromUri(NetworkModule.mediaRawUrl(mediaId)))
+        p.prepare()
+        p.playWhenReady = true
+    }
+
+    override fun onCleared() {
+        // Yarım kalan kayıt ve açık oynatıcı ekran kapanınca bırakılmalı: biri mikrofonu,
+        // diğeri ses odağını tutar.
+        kaydedici.iptal()
+        oynatici?.release()
+        oynatici = null
+        super.onCleared()
+    }
+
     fun yeniKonusma() {
         aktifKonusmaId = null
         mesajlar.clear()
@@ -110,6 +256,9 @@ class AsistanViewModel @Inject constructor(
         viewModelScope.launch {
             repo.messages(id)
                 .onSuccess { liste ->
+                    // Geçmişte ses yok: `messages` tablosu ses tutmuyor (yalnız metin +
+                    // araç adları). Eski cevapları tekrar dinlemek istenirse ayrı bir
+                    // kolon gerekir — bilinçli olarak kapsam dışı.
                     mesajlar.addAll(liste.map {
                         AsistanMesaji(it.role, it.content, it.usedTools.orEmpty())
                     })
