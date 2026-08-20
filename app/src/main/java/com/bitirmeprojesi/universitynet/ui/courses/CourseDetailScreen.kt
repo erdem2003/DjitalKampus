@@ -103,12 +103,23 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
     // `section`'a yeni bir string değer olarak konmadı: hangi MATERYALİN sorulduğunu da
     // taşıması gerekiyor, bir bölüm adı bunu ifade edemezdi.
     var soruMateryali by remember { mutableStateOf<MaterialDto?>(null) }
+    // F28 — ders arşivi: dersin TÜM materyalleri + hocanın onayladığı canlı ders kayıtları.
+    var dersArsiviAcik by remember { mutableStateOf(false) }
 
     soruMateryali?.let { m ->
         MateryalSoruCevapScreen(
+            baslik = m.title,
             materialId = m.id,
-            materyalBasligi = m.title,
             onGeri = { soruMateryali = null },
+        )
+        return
+    }
+
+    if (dersArsiviAcik) {
+        MateryalSoruCevapScreen(
+            baslik = course.name,
+            courseId = course.id,
+            onGeri = { dersArsiviAcik = false },
         )
         return
     }
@@ -212,7 +223,11 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
                 when {
                     viewModel.isLoading && section != null && viewModel.materials.isEmpty() && viewModel.assignments.isEmpty() ->
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.Center))
-                    section == null -> CourseHub(viewModel, course.schedule.orEmpty().size) { section = it }
+                    section == null -> CourseHub(viewModel, course.schedule.orEmpty().size) {
+                        // "arsiv" bir BÖLÜM değil ayrı bir tam ekran (kendi kapsamı var),
+                        // o yüzden `section`'a yazılmıyor.
+                        if (it == "arsiv") dersArsiviAcik = true else section = it
+                    }
                     section == "materials" -> MaterialsTab(viewModel) { soruMateryali = it }
                     section == "schedule" -> CourseScheduleSection(course.id)
                     else -> AssignmentsTab(
@@ -270,7 +285,7 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
     }
 }
 
-// ── Hub: 4 kart (Ders saatleri / Materyaller / Ödevler / Yoklama) ────────────
+// ── Hub: kartlar (Canlı ders / Saatler / Materyaller / Ödevler / Yoklama / Arşiv) ──
 @Composable
 private fun CourseHub(viewModel: CoursewareViewModel, slotCount: Int, onOpen: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -284,6 +299,13 @@ private fun CourseHub(viewModel: CoursewareViewModel, slotCount: Int, onOpen: (S
         HubCard(Icons.Filled.Description, "Materyaller", "${viewModel.materials.size} materyal", Color(0xFF3949AB)) { onOpen("materials") }
         HubCard(Icons.Filled.Assignment, "Ödevler", "${viewModel.assignments.size} ödev", Color(0xFF00897B)) { onOpen("assignments") }
         HubCard(Icons.Filled.QrCode2, "Yoklama", viewModel.attendanceSummary ?: "Yoklama", Color(0xFFE65100)) { onOpen("attendance") }
+        // F28 — ders arşivi: materyaller + hocanın onayladığı canlı ders kayıtları.
+        // "Kaçırdığın dersi sor" ifadesi bilinçli: özelliğin ne işe yaradığını
+        // "arşiv" kelimesinden çok daha iyi anlatıyor.
+        HubCard(
+            Icons.Filled.AutoAwesome, "Ders arşivi",
+            "Kaçırdığın dersi sor", Color(0xFF8E24AA),
+        ) { onOpen("arsiv") }
     }
 }
 

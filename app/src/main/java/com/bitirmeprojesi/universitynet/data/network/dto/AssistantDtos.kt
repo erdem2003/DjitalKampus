@@ -82,7 +82,10 @@ data class VoiceSessionDto(
  * öğrenci yalnızca kayıtlı olduğu dersin materyaline soru sorabiliyor.
  */
 data class RagChatRequest(
-    @SerializedName("material_id") val materialId: String,
+    /** İKİSİNDEN BİRİ dolu olmalı: tek dokümanda ara ya da dersin tamamında. */
+    @SerializedName("material_id") val materialId: String? = null,
+    /** Ders kapsamı: materyaller + onaylanmış canlı ders arşivi (F28). */
+    @SerializedName("course_id") val courseId: String? = null,
     @SerializedName("conversation_id") val conversationId: String? = null,
     val message: String,
 )
@@ -91,8 +94,12 @@ data class RagChatRequest(
 data class KaynakDto(
     /** Cevabın içindeki [K1] etiketi. */
     val etiket: String,
-    /** PDF sayfası / slayt numarası. DOCX'te sayfa kavramı yok → null gelir. */
+    /** "materyal" → sayfa dolu · "ders_ozeti" → dersTarihi dolu. Rozet buna göre çiziliyor. */
+    val tur: String = "materyal",
+    /** PDF sayfası / slayt numarası. DOCX'te ve ders kaydında sayfa kavramı yok → null. */
     val sayfa: Int? = null,
+    /** Canlı dersin yapıldığı an (ISO). Yalnız tur == "ders_ozeti" iken dolu. */
+    @SerializedName("ders_tarihi") val dersTarihi: String? = null,
     @SerializedName("parca_no") val parcaNo: Int? = null,
     /** Parçanın ilk 280 karakteri — rozete dokununca gösterilecek önizleme. */
     val alinti: String = "",

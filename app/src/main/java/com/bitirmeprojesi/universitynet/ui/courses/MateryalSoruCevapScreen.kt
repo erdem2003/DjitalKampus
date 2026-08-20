@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,12 +61,13 @@ import com.bitirmeprojesi.universitynet.data.network.dto.KaynakDto
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MateryalSoruCevapScreen(
-    materialId: String,
-    materyalBasligi: String,
+    baslik: String,
     onGeri: () -> Unit,
+    materialId: String? = null,
+    courseId: String? = null,
     viewModel: MateryalSoruCevapViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(materialId) { viewModel.baslat(materialId) }
+    LaunchedEffect(materialId, courseId) { viewModel.baslat(materialId, courseId) }
     BackHandler(onBack = onGeri)
 
     var acikKaynak by remember { mutableStateOf<KaynakDto?>(null) }
@@ -82,9 +84,10 @@ fun MateryalSoruCevapScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text(materyalBasligi, maxLines = 1, fontWeight = FontWeight.SemiBold)
+                        Text(baslik, maxLines = 1, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Bu dokümana soru sor",
+                            if (courseId != null) "Ders materyalleri ve ders kayıtları"
+                            else "Bu dokümana soru sor",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -101,7 +104,7 @@ fun MateryalSoruCevapScreen(
         Column(Modifier.fillMaxSize().padding(pad).imePadding()) {
 
             if (viewModel.mesajlar.isEmpty()) {
-                Baslangic(Modifier.weight(1f))
+                Baslangic(dersKapsami = courseId != null, modifier = Modifier.weight(1f))
             } else {
                 LazyColumn(
                     state = liste,
@@ -132,26 +135,39 @@ fun MateryalSoruCevapScreen(
         AlertDialog(
             onDismissRequest = { acikKaynak = null },
             confirmButton = { TextButton(onClick = { acikKaynak = null }) { Text("Kapat") } },
-            title = { Text(k.sayfa?.let { "Sayfa $it" } ?: "Dokümandan") },
+            title = {
+                Text(when {
+                    k.tur == "ders_ozeti" -> k.dersTarihi?.let { "${gunAy(it)} tarihli ders" } ?: "Ders kaydı"
+                    k.sayfa != null -> "Sayfa ${k.sayfa}"
+                    else -> "Dokümandan"
+                })
+            },
             text = { Text(k.alinti, style = MaterialTheme.typography.bodyMedium) },
         )
     }
 }
 
 @Composable
-private fun Baslangic(modifier: Modifier = Modifier) {
+private fun Baslangic(dersKapsami: Boolean, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
-                Icons.Filled.MenuBook, contentDescription = null,
+                if (dersKapsami) Icons.Filled.Videocam else Icons.Filled.MenuBook,
+                contentDescription = null,
                 modifier = Modifier.size(48.dp),
                 tint = MaterialTheme.colorScheme.primary,
             )
             Spacer(Modifier.size(12.dp))
-            Text("Bu materyal hakkında soru sor", fontWeight = FontWeight.SemiBold)
+            Text(
+                if (dersKapsami) "Bu ders hakkında soru sor" else "Bu materyal hakkında soru sor",
+                fontWeight = FontWeight.SemiBold,
+            )
             Spacer(Modifier.size(4.dp))
             Text(
-                "Cevaplar yalnızca bu dokümandan üretilir ve\nhangi sayfada geçtiği gösterilir.",
+                if (dersKapsami)
+                    "Cevaplar dersin materyallerinden ve hocanın onayladığı\nders kayıtlarından üretilir."
+                else
+                    "Cevaplar yalnızca bu dokümandan üretilir ve\nhangi sayfada geçtiği gösterilir.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -200,15 +216,20 @@ private fun KaynakRozeti(k: KaynakDto, onTikla: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            Icons.Filled.MenuBook, contentDescription = null,
+            if (k.tur == "ders_ozeti") Icons.Filled.Videocam else Icons.Filled.MenuBook,
+            contentDescription = null,
             modifier = Modifier.size(13.dp),
             tint = MaterialTheme.colorScheme.onSecondaryContainer,
         )
         Spacer(Modifier.size(4.dp))
         Text(
-            // Sayfası olmayan biçimler var (DOCX'te sayfa kavramı yok) → null gelirse
-            // "Kaynak" yazıyoruz; "s. null" göstermek hatadan beter olurdu.
-            k.sayfa?.let { "s. $it" } ?: "Kaynak",
+            // Üç durum: ders kaydı → tarih · doküman → sayfa · sayfası olmayan biçim
+            // (DOCX) → düz "Kaynak". "s. null" göstermek hatadan beter olurdu.
+            when {
+                k.tur == "ders_ozeti" -> k.dersTarihi?.let { "${gunAy(it)} dersi" } ?: "Ders kaydı"
+                k.sayfa != null -> "s. ${k.sayfa}"
+                else -> "Kaynak"
+            },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
         )
@@ -249,4 +270,16 @@ private fun GirdiSatiri(viewModel: MateryalSoruCevapViewModel) {
             }
         }
     }
+}
+
+/** ISO tarihten "12 Mart" üretir. Ekstra bağımlılık yok — substring tabanlı,
+ *  projedeki diğer tarih yardımcılarıyla aynı kalıp. */
+private fun gunAy(iso: String): String {
+    val aylar = listOf("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+                       "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık")
+    return runCatching {
+        val gun = iso.substring(8, 10).trimStart('0')
+        val ay = aylar[iso.substring(5, 7).toInt() - 1]
+        "$gun $ay"
+    }.getOrDefault("Ders kaydı")
 }

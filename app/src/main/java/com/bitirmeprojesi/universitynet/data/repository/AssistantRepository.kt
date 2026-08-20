@@ -44,9 +44,10 @@ class AssistantRepository @Inject constructor(
      * ikisi ekranda AYRI mesajlar gosteriyor, cunku kullanicinin yapacagi sey farkli
      * ("yetkin yok" vs "birkac dakika sonra dene").
      */
-    suspend fun ragChat(materialId: String, message: String,
+    suspend fun ragChat(message: String, materialId: String? = null,
+                        courseId: String? = null,
                         conversationId: String? = null): Result<RagChatResponse> =
-        call { api.ragChat(it, RagChatRequest(materialId, conversationId, message)) }
+        call { api.ragChat(it, RagChatRequest(materialId, courseId, conversationId, message)) }
 
     suspend fun conversations(): Result<List<ConversationDto>> = call { api.conversations(it) }
 

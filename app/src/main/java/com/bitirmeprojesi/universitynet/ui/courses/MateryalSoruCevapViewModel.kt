@@ -48,10 +48,16 @@ class MateryalSoruCevapViewModel @Inject constructor(
 
     private var konusmaId: String? = null
     private var materyalId: String? = null
+    private var dersId: String? = null
 
-    fun baslat(materialId: String) {
-        if (materyalId == materialId) return          // ekran yeniden çizildi, sohbeti sıfırlama
+    /**
+     * İki kapsamdan biri: tek materyal ya da dersin tamamı (materyaller + onaylanmış
+     * canlı ders arşivi). Sunucu ikisinden birini ZORUNLU tutuyor; ikisi birden 422.
+     */
+    fun baslat(materialId: String? = null, courseId: String? = null) {
+        if (materyalId == materialId && dersId == courseId) return   // yeniden çizim
         materyalId = materialId
+        dersId = courseId
         konusmaId = null
         mesajlar.clear()
         hata = null
@@ -63,8 +69,8 @@ class MateryalSoruCevapViewModel @Inject constructor(
 
     fun sor() {
         val soru = girdi.trim()
-        val materyal = materyalId
-        if (soru.isEmpty() || materyal == null || yukleniyor) return
+        if (soru.isEmpty() || yukleniyor) return
+        if (materyalId == null && dersId == null) return
 
         girdi = ""
         hata = null
@@ -72,7 +78,8 @@ class MateryalSoruCevapViewModel @Inject constructor(
         yukleniyor = true
 
         viewModelScope.launch {
-            assistant.ragChat(materyal, soru, konusmaId)
+            assistant.ragChat(soru, materialId = materyalId,
+                              courseId = dersId, conversationId = konusmaId)
                 .onSuccess { cevap ->
                     konusmaId = cevap.conversationId
                     kalanHak = cevap.remainingToday
@@ -98,7 +105,7 @@ class MateryalSoruCevapViewModel @Inject constructor(
      * giderdi; oysa yapması gereken birkaç dakika beklemek.
      */
     private fun mesaja(t: Throwable): String = when ((t as? HttpException)?.code()) {
-        404 -> "Bu materyal henüz aranabilir değil. Yeni yüklendiyse birkaç dakika sonra dene."
+        404 -> "Bu içerik henüz aranabilir değil. Yeni eklendiyse birkaç dakika sonra dene."
         403 -> "Bu materyale erişim yetkin yok."
         429 -> "Bugünkü soru hakkın doldu, yarın tekrar dene."
         else -> "Şu an cevap alınamadı. Bağlantını kontrol edip tekrar dene."
