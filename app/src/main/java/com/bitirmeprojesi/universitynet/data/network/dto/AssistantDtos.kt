@@ -71,3 +71,37 @@ data class VoiceSessionDto(
     val token: String,
     @SerializedName("expires_in") val expiresIn: Int = 0,
 )
+
+// ── F27 · Materyal RAG (doküman soru-cevap) ─────────────────────────────────
+
+/**
+ * Bir ders materyali hakkında soru.
+ *
+ * `materialId` ZORUNLU: kapsamsız bir RAG sorgusu tüm okulun materyallerinde arardı.
+ * Sunucu ayrıca yetkiyi courseware'e KULLANICININ KENDİ token'ıyla soruyor — yani
+ * öğrenci yalnızca kayıtlı olduğu dersin materyaline soru sorabiliyor.
+ */
+data class RagChatRequest(
+    @SerializedName("material_id") val materialId: String,
+    @SerializedName("conversation_id") val conversationId: String? = null,
+    val message: String,
+)
+
+/** Cevabın dayandığı doküman parçası — baloncuğun altında tıklanabilir rozet olur. */
+data class KaynakDto(
+    /** Cevabın içindeki [K1] etiketi. */
+    val etiket: String,
+    /** PDF sayfası / slayt numarası. DOCX'te sayfa kavramı yok → null gelir. */
+    val sayfa: Int? = null,
+    @SerializedName("parca_no") val parcaNo: Int? = null,
+    /** Parçanın ilk 280 karakteri — rozete dokununca gösterilecek önizleme. */
+    val alinti: String = "",
+)
+
+data class RagChatResponse(
+    @SerializedName("conversation_id") val conversationId: String,
+    val answer: String,
+    /** Boş liste = cevap dokümana dayanmıyor (ör. "bu soru dokümanda geçmiyor"). */
+    val kaynaklar: List<KaynakDto>? = null,
+    @SerializedName("remaining_today") val remainingToday: Int = 0,
+)

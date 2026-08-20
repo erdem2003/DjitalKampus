@@ -3,6 +3,8 @@ package com.bitirmeprojesi.universitynet.data.network
 import com.bitirmeprojesi.universitynet.data.network.dto.AssistantMessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.ChatRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.ChatResponse
+import com.bitirmeprojesi.universitynet.data.network.dto.RagChatRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.RagChatResponse
 import com.bitirmeprojesi.universitynet.data.network.dto.ConversationDto
 import com.bitirmeprojesi.universitynet.data.network.dto.VoiceResponse
 import com.bitirmeprojesi.universitynet.data.network.dto.VoiceSessionDto
@@ -74,4 +76,17 @@ interface AssistantApi {
     /** KVKK "unutulma hakkı": tüm asistan geçmişini siler. */
     @DELETE("assistant/conversations")
     suspend fun deleteAll(@Header("Authorization") bearer: String): Response<Unit>
+
+    /**
+     * Ders materyali hakkinda soru-cevap (F27 RAG).
+     *
+     * `chat`'ten farki: cevap YALNIZ o dokumandan uretiliyor ve dokumanin neresinde
+     * gectigi (`kaynaklar`) donuyor. Ayni uzun zaman asimi gecerli — arama + rerank +
+     * model arka arkaya calisiyor.
+     */
+    @POST("assistant/rag/chat")
+    suspend fun ragChat(
+        @Header("Authorization") bearer: String,
+        @Body body: RagChatRequest,
+    ): RagChatResponse
 }

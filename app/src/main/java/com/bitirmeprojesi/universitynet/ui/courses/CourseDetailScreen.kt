@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
@@ -97,6 +98,20 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
     val context = LocalContext.current
     // null = hub (4 kart); "materials"/"assignments"/"attendance"/"schedule" = ilgili bölüm tam ekran.
     var section by remember { mutableStateOf<String?>(null) }
+
+    // F27 — materyal soru-cevap (RAG). Dolu ise o materyalin sohbet ekranı tam ekran açılır.
+    // `section`'a yeni bir string değer olarak konmadı: hangi MATERYALİN sorulduğunu da
+    // taşıması gerekiyor, bir bölüm adı bunu ifade edemezdi.
+    var soruMateryali by remember { mutableStateOf<MaterialDto?>(null) }
+
+    soruMateryali?.let { m ->
+        MateryalSoruCevapScreen(
+            materialId = m.id,
+            materyalBasligi = m.title,
+            onGeri = { soruMateryali = null },
+        )
+        return
+    }
 
     // Canlı ders kendi tam ekranı (toplantı listesi + çağrı ekranı).
     // Ayrı ekran olmasının sebebi çağrının tam ekranı kaplaması: sekme/hub çerçevesi
@@ -198,7 +213,7 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
                     viewModel.isLoading && section != null && viewModel.materials.isEmpty() && viewModel.assignments.isEmpty() ->
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.Center))
                     section == null -> CourseHub(viewModel, course.schedule.orEmpty().size) { section = it }
-                    section == "materials" -> MaterialsTab(viewModel)
+                    section == "materials" -> MaterialsTab(viewModel) { soruMateryali = it }
                     section == "schedule" -> CourseScheduleSection(course.id)
                     else -> AssignmentsTab(
                         viewModel,
@@ -323,18 +338,19 @@ private fun FileActions(mediaId: String, viewModel: CoursewareViewModel) {
 
 // ── Materyaller sekmesi ──────────────────────────────────────────────────────
 @Composable
-private fun MaterialsTab(viewModel: CoursewareViewModel) {
+private fun MaterialsTab(viewModel: CoursewareViewModel, onSoruSor: (MaterialDto) -> Unit) {
     if (viewModel.materials.isEmpty()) {
         EmptyHint(Icons.Filled.Description, "Henüz materyal yok.")
         return
     }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(viewModel.materials, key = { it.id }) { m -> MaterialCard(m, viewModel) }
+        items(viewModel.materials, key = { it.id }) { m -> MaterialCard(m, viewModel, onSoruSor) }
     }
 }
 
 @Composable
-private fun MaterialCard(m: MaterialDto, viewModel: CoursewareViewModel) {
+private fun MaterialCard(m: MaterialDto, viewModel: CoursewareViewModel,
+                         onSoruSor: (MaterialDto) -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface).padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -345,6 +361,14 @@ private fun MaterialCard(m: MaterialDto, viewModel: CoursewareViewModel) {
             Text(m.title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             if (!m.description.isNullOrBlank()) Text(m.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(prettyDate(m.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        // F27 — "Soru sor": bu dokümanın içeriğine soru sorma ekranını açar.
+        // Öğretmene de gösteriliyor: kendi materyalini sınamak isteyebilir.
+        IconButton(onClick = { onSoruSor(m) }, modifier = Modifier.size(36.dp)) {
+            Icon(
+                Icons.Filled.AutoAwesome, contentDescription = "Bu materyale soru sor",
+                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp),
+            )
         }
         FileActions(m.mediaId, viewModel)
         if (viewModel.canManage) {

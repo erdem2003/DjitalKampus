@@ -5,6 +5,8 @@ import com.bitirmeprojesi.universitynet.data.network.dto.AssistantMessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.ChatRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.ChatResponse
 import com.bitirmeprojesi.universitynet.data.network.dto.ConversationDto
+import com.bitirmeprojesi.universitynet.data.network.dto.RagChatRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.RagChatResponse
 import com.bitirmeprojesi.universitynet.data.network.dto.VoiceResponse
 import com.bitirmeprojesi.universitynet.data.network.dto.VoiceSessionDto
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -33,6 +35,18 @@ class AssistantRepository @Inject constructor(
         }
 
     suspend fun voiceSession(): Result<VoiceSessionDto> = call { api.voiceSession(it) }
+
+    /**
+     * Ders materyali hakkinda soru (F27 RAG).
+     *
+     * Sunucu yetkiyi courseware'e KULLANICININ token'iyla soruyor; kayitli olmadigi
+     * bir dersin materyali icin 403 doner. Materyal henuz indekslenmediyse 404 —
+     * ikisi ekranda AYRI mesajlar gosteriyor, cunku kullanicinin yapacagi sey farkli
+     * ("yetkin yok" vs "birkac dakika sonra dene").
+     */
+    suspend fun ragChat(materialId: String, message: String,
+                        conversationId: String? = null): Result<RagChatResponse> =
+        call { api.ragChat(it, RagChatRequest(materialId, conversationId, message)) }
 
     suspend fun conversations(): Result<List<ConversationDto>> = call { api.conversations(it) }
 
