@@ -973,6 +973,31 @@ class MessagesViewModel @Inject constructor(
         searchOpen = false; searchQuery = ""; searchResults = emptyList()
     }
 
+    // ── Blok 4.1: bana bahsedilenler ─────────────────────────────────────────
+    // `mention_ids` Faz 4'ten beri doluydu ama tek kullanımı sessize alınmış odada bildirimi
+    // geri açmaktı; kullanıcının "bana nerede seslendiler" diye bakabileceği yer yoktu.
+    var mentionsOpen by mutableStateOf(false); private set
+    var mentions by mutableStateOf<List<MessageSearchDto>>(emptyList()); private set
+    var mentionsLoading by mutableStateOf(false); private set
+
+    fun openMentions() {
+        mentionsOpen = true; mentionsLoading = true
+        viewModelScope.launch {
+            messaging.mentions()
+                .onSuccess { mentions = it }
+                .onFailure { errorMessage = it.toMessage() }
+            mentionsLoading = false
+        }
+    }
+
+    fun closeMentions() { mentionsOpen = false }
+
+    /** Bahsetme satırına dokunuldu → odayı aç ve mesaja zıpla (arama sonucuyla aynı yol). */
+    fun openMention(sonuc: MessageSearchDto) {
+        mentionsOpen = false
+        openSearchResult(sonuc)
+    }
+
     // ── F18: medya galerisi ──────────────────────────────────────────────────
     var galleryOpen by mutableStateOf(false); private set
     var galleryItems by mutableStateOf<List<MessageDto>>(emptyList()); private set

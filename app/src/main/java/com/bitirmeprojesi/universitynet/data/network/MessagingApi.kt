@@ -173,6 +173,14 @@ interface MessagingApi {
     ): List<MessageSearchDto>
 
     // Tüm sohbetlerimde ara — yetki sunucuda JOIN ile uygulanır (yalnız üyesi olduğun odalar).
+    // Bana bahsedilen mesajlar (Blok 4.1) — yanıt şekli arama sonucuyla AYNI, mobil de
+    // aynı satır bileşenini kullanıyor.
+    @GET("messaging/messages/mentions")
+    suspend fun mentions(
+        @Header("Authorization") bearer: String,
+        @Query("limit") limit: Int = 50,
+    ): List<MessageSearchDto>
+
     @GET("messaging/messages/search")
     suspend fun searchAll(
         @Header("Authorization") bearer: String,

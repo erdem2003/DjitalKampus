@@ -48,6 +48,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -179,6 +180,10 @@ private fun RoomList(viewModel: MessagesViewModel, onLoggedOut: () -> Unit, show
                 Text("Sohbetler", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
                 Text("Ders odalarındaki mesajlar", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            // Bana bahsedilenler (Blok 4.1) — sohbet listesinden tek dokunuşla.
+            IconButton(onClick = viewModel::openMentions) {
+                Icon(Icons.Filled.AlternateEmail, contentDescription = "Bana bahsedilenler", tint = Brand)
+            }
             IconButton(onClick = viewModel::startGroupCreate) {
                 Icon(Icons.Filled.GroupAdd, contentDescription = "Yeni grup", tint = Brand)
             }
@@ -262,6 +267,43 @@ private fun RoomList(viewModel: MessagesViewModel, onLoggedOut: () -> Unit, show
         }
     }
 }
+
+/**
+ * "Bana bahsedilenler" (Blok 4.1).
+ *
+ * Satır bileşeni ARAMA sonucuyla ortak (`SearchResultRow`): ikisi de "hangi sohbette, kim,
+ * ne zaman, hangi satır" sorusunu cevaplıyor ve sunucu ikisinde de aynı şekli döndürüyor.
+ * Ayrı bir satır çizmek aynı düzeni ikinci kez bakımlamak olurdu.
+ */
+@Composable
+private fun MentionsDialog(viewModel: MessagesViewModel) {
+    AlertDialog(
+        onDismissRequest = viewModel::closeMentions,
+        title = { Text("Bana bahsedilenler") },
+        text = {
+            when {
+                viewModel.mentionsLoading ->
+                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                viewModel.mentions.isEmpty() ->
+                    Text(
+                        "Henüz kimse sana @ ile seslenmemiş. Bir sohbette adın anıldığında " +
+                            "burada görünecek — sohbeti sessize almış olsan bile.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(viewModel.mentions, key = { it.id }) { m ->
+                        SearchResultRow(m) { viewModel.openMention(m) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = viewModel::closeMentions) { Text("Kapat") } },
+    )
+}
+
 
 /** Sohbet listesindeki sunucu arama sonucu satırı (F12) — hangi sohbette geçtiğini de yazar. */
 @Composable
@@ -796,6 +838,7 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
     viewModel.actionMessage?.let { m -> MessageActionSheet(viewModel, m) }   // uzun bas menüsü
     ForwardDialog(viewModel)                                                 // ilet (forwarding null ise çizmez)
     if (viewModel.galleryOpen) MediaGalleryDialog(viewModel) { fullscreenId = it }
+    if (viewModel.mentionsOpen) MentionsDialog(viewModel)
     if (viewModel.groupEditOpen) GroupEditDialog(viewModel)
 }
 

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -32,9 +33,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +66,16 @@ private val Brand = Color(0xFF6A5AE0)
 /** Ayarlar — yuvarlak profil fotoğrafı (değiştir + büyüt) + ad/rol + çıkış. Öğrenci/öğretmen ortak. */
 @Composable
 fun AyarlarScreen(onLoggedOut: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+    // Bildirim tercihleri Ayarlar'ın ALT ekranı (ayrı sekme değil): kabuklar `when(selected)`
+    // ile çalışıyor, iç NavHost yok → alt ekran yerel state + BackHandler ile açılıyor
+    // (ders detayı / grup üyeleri ekranlarındaki desenin aynısı).
+    var bildirimlerAcik by remember { mutableStateOf(false) }
+    if (bildirimlerAcik) {
+        BackHandler { bildirimlerAcik = false }
+        BildirimTercihleriScreen(onBack = { bildirimlerAcik = false })
+        return
+    }
+
     val context = LocalContext.current
     var sourceMenu by remember { mutableStateOf(false) }   // Galeri/Kamera menüsü
     var viewerOpen by remember { mutableStateOf(false) }   // avatarı orta pencerede aç
@@ -154,7 +168,26 @@ fun AyarlarScreen(onLoggedOut: () -> Unit, viewModel: SettingsViewModel = hiltVi
             OgretmenProfilBolumu(viewModel)
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .clickable { bildirimlerAcik = true }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Notifications, contentDescription = null, tint = Brand)
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Bildirimler", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Hangi bildirimler telefonuna düşsün?", style = MaterialTheme.typography.bodySmall,
+                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Filled.ChevronRight, contentDescription = null,
+                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        Spacer(Modifier.height(16.dp))
         Button(
             onClick = { viewModel.logout(onLoggedOut) },
             modifier = Modifier.fillMaxWidth().height(50.dp),

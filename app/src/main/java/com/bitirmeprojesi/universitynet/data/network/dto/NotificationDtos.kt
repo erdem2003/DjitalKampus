@@ -23,3 +23,22 @@ data class NotificationDto(
 )
 
 data class UnreadCountDto(val unread: Int = 0)
+
+
+// ── Bildirim tercihleri (Blok 4) ────────────────────────────────────────────
+// Etiket SUNUCUDAN geliyor: mobil türleri tanımak zorunda değil, sunucuya yeni bir bildirim
+// türü eklendiğinde ekran kendiliğinden büyür (uygulama güncellenmeden).
+data class PreferenceDto(
+    val tur: String = "",
+    val etiket: String = "",
+    val acik: Boolean = true,
+)
+
+data class PreferencesDto(
+    val tercihler: List<PreferenceDto> = emptyList(),
+)
+
+data class PreferenceUpdateRequest(
+    val tur: String,
+    val acik: Boolean,
+)

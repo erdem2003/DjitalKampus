@@ -2,6 +2,8 @@ package com.bitirmeprojesi.universitynet.data.repository
 
 import com.bitirmeprojesi.universitynet.data.network.NotificationApi
 import com.bitirmeprojesi.universitynet.data.network.dto.NotificationDto
+import com.bitirmeprojesi.universitynet.data.network.dto.PreferenceUpdateRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.PreferencesDto
 import retrofit2.HttpException
 import retrofit2.Response
 import javax.inject.Inject
@@ -24,6 +26,13 @@ class NotificationRepository @Inject constructor(
     suspend fun readAll(): Result<Unit> = call { api.readAll(it).unit() }
 
     suspend fun readOne(id: String): Result<Unit> = call { api.readOne(it, id).unit() }
+
+    // ── Bildirim tercihleri (Blok 4) ──────────────────────────────────────
+    suspend fun preferences(): Result<PreferencesDto> = call { api.preferences(it) }
+
+    /** Tek türü aç/kapat. Sunucu güncel listeyi geri döndürür → ekran tek kaynaktan beslenir. */
+    suspend fun setPreference(tur: String, acik: Boolean): Result<PreferencesDto> =
+        call { api.setPreference(it, PreferenceUpdateRequest(tur, acik)) }
 
     private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {
         block(auth.freshBearer())

@@ -2,6 +2,8 @@ package com.bitirmeprojesi.universitynet.data.network
 
 import com.bitirmeprojesi.universitynet.data.network.dto.DeviceTokenRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.NotificationDto
+import com.bitirmeprojesi.universitynet.data.network.dto.PreferenceUpdateRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.PreferencesDto
 import com.bitirmeprojesi.universitynet.data.network.dto.UnreadCountDto
 import retrofit2.Response
 import retrofit2.http.Body
@@ -9,6 +11,7 @@ import retrofit2.http.GET
 import retrofit2.http.HTTP
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -48,4 +51,14 @@ interface NotificationApi {
         @Header("Authorization") bearer: String,
         @Path("id") id: String,
     ): Response<Unit>
+
+    // Bildirim tercihleri (Blok 4): tür bazlı PUSH açık/kapalı. Zil listesi etkilenmez.
+    @GET("notification/preferences")
+    suspend fun preferences(@Header("Authorization") bearer: String): PreferencesDto
+
+    @PUT("notification/preferences")
+    suspend fun setPreference(
+        @Header("Authorization") bearer: String,
+        @Body body: PreferenceUpdateRequest,
+    ): PreferencesDto
 }

@@ -145,6 +145,9 @@ class MessagingRepository @Inject constructor(
         call { api.searchInRoom(it, roomId, query) }
 
     /** Tüm sohbetlerimde ara. Yetki sunucuda uygulanır (üyesi olmadığın oda sonuçlara girmez). */
+    /** Bana bahsedilen mesajlar (yeniden eskiye). Yetki sunucuda: yalnız üyesi olduğum odalar. */
+    suspend fun mentions(): Result<List<MessageSearchDto>> = call { api.mentions(it) }
+
     suspend fun searchAll(query: String): Result<List<MessageSearchDto>> =
         call { api.searchAll(it, query) }
 
