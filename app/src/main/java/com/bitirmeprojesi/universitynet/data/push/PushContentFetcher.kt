@@ -101,6 +101,9 @@ class PushContentFetcher @Inject constructor(
             "assignment.created" -> "Yeni ödev"
             "material.created" -> "Yeni ders materyali"
             "attendance.opened" -> "Yoklama başladı"
+            // Devamsızlık yüzdesi FCM'e GELMEZ (kişisel ölçüm) → yedek metin sayısız.
+            // Sayıyı zil listesindeki satır taşıyor ("Devamsızlık uyarısı: %35 (sınır %30)").
+            "attendance.risk" -> "Devamsızlık uyarısı"
             // Faz 7: canlı ders. Normalde buraya düşmeyiz — sunucu zil listesine
             // "Canlı ders başladı: <konu>" satırını yazıyor ve bildirimIcerigi() onu
             // çekiyor. Bu yalnız o çekim başarısız olursa görünen yedek metin.

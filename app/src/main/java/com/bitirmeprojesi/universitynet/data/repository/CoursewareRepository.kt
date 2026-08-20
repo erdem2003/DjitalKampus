@@ -6,11 +6,15 @@ import com.bitirmeprojesi.universitynet.data.network.dto.AssignmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceQrDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRecordDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRosterDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceLimitRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceScanRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceScanResultDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSessionDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSessionOpenRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSettingsDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSummaryDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MyAttendanceDto
+import com.bitirmeprojesi.universitynet.data.network.dto.MyAttendanceSummaryDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MaterialCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MaterialDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SubmissionCreateRequest
@@ -55,6 +59,16 @@ class CoursewareRepository @Inject constructor(
     suspend fun scanAttendance(sessionId: String, code: String): Result<AttendanceScanResultDto> =
         call { api.scanAttendance(it, AttendanceScanRequest(sessionId, code)) }
     suspend fun myAttendance(courseId: String): Result<List<MyAttendanceDto>> = call { api.myAttendance(it, courseId) }
+
+    // ── Devamsızlık paneli ────────────────────────────────────────────────────
+    suspend fun attendanceSummary(courseId: String): Result<AttendanceSummaryDto> =
+        call { api.attendanceSummary(it, courseId) }
+    suspend fun myAttendanceSummary(courseId: String): Result<MyAttendanceSummaryDto> =
+        call { api.myAttendanceSummary(it, courseId) }
+    suspend fun attendanceSettings(courseId: String): Result<AttendanceSettingsDto> =
+        call { api.attendanceSettings(it, courseId) }
+    suspend fun setAttendanceLimit(courseId: String, limit: Int): Result<AttendanceSettingsDto> =
+        call { api.setAttendanceLimit(it, courseId, AttendanceLimitRequest(limit)) }
 
     private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {
         block(authRepository.freshBearer())

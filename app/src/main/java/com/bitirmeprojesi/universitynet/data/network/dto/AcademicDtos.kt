@@ -194,6 +194,14 @@ data class DirectoryProfileDto(
     @SerializedName("class_year") val classYear: Int? = null,
 )
 
+// Yoklama listesi satırı — AD YOK (ad identity'de, rehberden çözülür), yalnız numara + sınıf.
+// Numara /academic/directory'ye konulamazdı: orası girişli herkese açık (KVKK).
+data class CourseRosterDto(
+    @SerializedName("user_id") val userId: String,
+    @SerializedName("student_number") val studentNumber: String? = null,   // profili yoksa null
+    @SerializedName("class_year") val classYear: Int? = null,
+)
+
 // ── Toplu atama (derse çoklu öğrenci/öğretmen) ───────────────────────────────
 data class BulkUserIdsRequest(@SerializedName("user_ids") val userIds: List<String>)
 

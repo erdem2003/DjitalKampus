@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,7 +46,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -71,6 +75,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRecordDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRosterDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSessionDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSummaryRowDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MyAttendanceDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MyCourseDto
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
@@ -125,7 +130,135 @@ private fun TeacherAttendance(viewModel: AttendanceViewModel) {
     when {
         active != null -> TeacherLiveQr(viewModel, active)   // canlı yürüyen oturum
         roster != null -> TeacherRoster(viewModel, roster)   // bir oturumun detayı (kim geldi/gelmedi)
-        else -> TeacherSessionList(viewModel)
+        else -> Column(Modifier.fillMaxSize()) {
+            // İki sekme İKİ AYRI soruya bakıyor: "bu hafta kim geldi" (oturumlar) ve
+            // "dönem boyunca kim riskte" (devamsızlık). Tek listede toplanamazdı.
+            TabRow(selectedTabIndex = if (viewModel.showSummary) 1 else 0) {
+                Tab(selected = !viewModel.showSummary, onClick = { viewModel.selectTab(false) },
+                    text = { Text("Yoklamalar") })
+                Tab(selected = viewModel.showSummary, onClick = { viewModel.selectTab(true) },
+                    text = {
+                        val riskli = viewModel.riskliSayisi
+                        Text(if (riskli > 0) "Devamsızlık ($riskli)" else "Devamsızlık")
+                    })
+            }
+            if (viewModel.showSummary) TeacherSummary(viewModel) else TeacherSessionList(viewModel)
+        }
+    }
+}
+
+/** Devamsızlık paneli: dersi alan herkes, en çok kaçırandan sıralı; sınırı aşan kırmızı. */
+@Composable
+private fun TeacherSummary(viewModel: AttendanceViewModel) {
+    val ozet = viewModel.summary
+    var limitDialog by remember { mutableStateOf(false) }
+
+    if (ozet == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (viewModel.loadingSummary) CircularProgressIndicator()
+            else Text("Devamsızlık bilgisi yüklenemedi.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surface).padding(16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Rule, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+                    Spacer(Modifier.size(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("${ozet.toplamOturum} yoklama sayıldı", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Devamsızlık sınırı: %${ozet.limitYuzde}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { limitDialog = true }, enabled = !viewModel.working) { Text("Sınırı değiştir") }
+                }
+                // Kapatılmamış oturum SAYILMAZ — öğretmen "sayı neden artmadı" demesin diye söylüyoruz.
+                if (ozet.acikOturum > 0) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "${ozet.acikOturum} açık yoklama sayılmadı — kapatınca hesaba katılır.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+
+        if (ozet.ogrenciler.isEmpty()) {
+            item {
+                Text("Bu derse kayıtlı öğrenci yok.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            items(ozet.ogrenciler, key = { it.studentId }) { satir ->
+                SummaryRow(satir, ozet.limitYuzde, viewModel)
+            }
+        }
+    }
+
+    if (limitDialog) {
+        var deger by remember { mutableStateOf(ozet.limitYuzde.toString()) }
+        AlertDialog(
+            onDismissRequest = { limitDialog = false },
+            title = { Text("Devamsızlık sınırı") },
+            text = {
+                Column {
+                    Text("Öğrencinin kaçırabileceği en yüksek oran (%).",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = deger,
+                        onValueChange = { girdi -> deger = girdi.filter { ch -> ch.isDigit() }.take(3) },
+                        singleLine = true, suffix = { Text("%") }, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                val sayi = deger.toIntOrNull()
+                TextButton(
+                    enabled = sayi != null && sayi in 1..100,
+                    onClick = { sayi?.let { viewModel.setLimit(it) }; limitDialog = false },
+                ) { Text("Kaydet") }
+            },
+            dismissButton = { TextButton(onClick = { limitDialog = false }) { Text("Vazgeç") } },
+        )
+    }
+}
+
+@Composable
+private fun SummaryRow(satir: AttendanceSummaryRowDto, limit: Int, viewModel: AttendanceViewModel) {
+    val riskli = satir.devamsizlikYuzde > limit
+    val renk = if (riskli) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(viewModel.nameFor(satir.studentId), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+            // Numara yoksa alt satır HİÇ çizilmez (profili atanmamış öğrencide satır bozulmasın).
+            viewModel.numberFor(satir.studentId)?.let { no ->
+                Text(no, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { (satir.devamsizlikYuzde / 100f).coerceIn(0f, 1f) },
+                color = renk,
+                modifier = Modifier.fillMaxWidth().height(4.dp),
+            )
+        }
+        Spacer(Modifier.size(12.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text("%${satir.devamsizlikYuzde}", fontWeight = FontWeight.Bold, color = renk)
+            Text("${satir.kacirdi}/${satir.toplam} kaçırdı", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -271,7 +404,14 @@ private fun RosterRow(r: AttendanceRosterDto, viewModel: AttendanceViewModel) {
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.size(10.dp))
-        Text(viewModel.nameFor(r.studentId), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        // Türkiye'de sınıf listeleri numarayla tutulur; aynı adlı iki öğrenci olduğunda ad yetmiyor.
+        // Numara YOKSA (profili atanmamış öğrenci) alt satır hiç çizilmez → satır bozulmaz.
+        Column(Modifier.weight(1f)) {
+            Text(viewModel.nameFor(r.studentId), color = MaterialTheme.colorScheme.onSurface)
+            viewModel.numberFor(r.studentId)?.let { no ->
+                Text(no, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         if (present) {
             Text(r.markedAt?.takeLast(8)?.take(5).orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
@@ -334,7 +474,12 @@ private fun RecordRow(r: AttendanceRecordDto, viewModel: AttendanceViewModel) {
     ) {
         Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Color(0xFF2E7D32), modifier = Modifier.size(20.dp))
         Spacer(Modifier.size(10.dp))
-        Text(viewModel.nameFor(r.studentId), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(viewModel.nameFor(r.studentId), color = MaterialTheme.colorScheme.onSurface)
+            viewModel.numberFor(r.studentId)?.let { no ->
+                Text(no, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Text(r.markedAt.takeLast(8).take(5).ifBlank { "" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -355,19 +500,59 @@ private fun StudentHistory(viewModel: AttendanceViewModel) {
                 color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
             ) {
-                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Color(0xFF2E7D32), modifier = Modifier.size(34.dp))
-                    Spacer(Modifier.size(14.dp))
-                    Column {
-                        Text(
-                            if (rows.isEmpty()) "Henüz yoklama yok" else "${viewModel.attendedCount}/${rows.size} yoklamaya katıldın",
-                            fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface,
+                Column(Modifier.padding(18.dp)) {
+                    val ozet = viewModel.mySummary
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (ozet?.risk == true) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = if (ozet?.risk == true) MaterialTheme.colorScheme.error else Color(0xFF2E7D32),
+                            modifier = Modifier.size(34.dp),
                         )
-                        if (rows.isNotEmpty()) {
-                            val missed = rows.size - viewModel.attendedCount
+                        Spacer(Modifier.size(14.dp))
+                        Column(Modifier.weight(1f)) {
                             Text(
-                                if (missed == 0) "Hiç kaçırmadın 👏" else "$missed hafta gelmedin",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                if (rows.isEmpty()) "Henüz yoklama yok" else "${viewModel.attendedCount}/${rows.size} yoklamaya katıldın",
+                                fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (rows.isNotEmpty()) {
+                                val missed = rows.size - viewModel.attendedCount
+                                Text(
+                                    if (missed == 0) "Hiç kaçırmadın 👏" else "$missed hafta gelmedin",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        // Yüzde SUNUCUDAN gelir: yalnız KAPANMIŞ oturumlar sayılıyor, üstteki
+                        // "katıldın" sayacı ise açık oturumu da içeriyor → ikisi farklı olabilir.
+                        if (ozet != null && ozet.toplam > 0) {
+                            Text(
+                                "%${ozet.devamsizlikYuzde}",
+                                fontWeight = FontWeight.Bold, fontSize = 20.sp,
+                                color = if (ozet.risk) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                    if (ozet != null && ozet.toplam > 0) {
+                        Spacer(Modifier.height(10.dp))
+                        LinearProgressIndicator(
+                            progress = { (ozet.devamsizlikYuzde / 100f).coerceIn(0f, 1f) },
+                            color = if (ozet.risk) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.fillMaxWidth().height(5.dp),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            // Öğrencinin asıl sorusu "daha kaç ders kaçırabilirim".
+                            if (ozet.risk) "Devamsızlık sınırını (%${ozet.limitYuzde}) aştın."
+                            else if (ozet.kalanHak == 0) "Sınır %${ozet.limitYuzde} — bir ders daha kaçıramazsın."
+                            else "Sınır %${ozet.limitYuzde} — ${ozet.kalanHak} ders daha kaçırabilirsin.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (ozet.risk) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (ozet.acikOturum > 0) {
+                            Text(
+                                "${ozet.acikOturum} açık yoklama henüz sayılmadı.",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }

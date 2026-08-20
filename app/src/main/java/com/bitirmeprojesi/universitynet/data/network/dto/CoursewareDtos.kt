@@ -119,3 +119,42 @@ data class MyAttendanceDto(
     @SerializedName("is_open") val isOpen: Boolean,
     val attended: Boolean,
 )
+
+// ── Devamsızlık paneli (F28) ─────────────────────────────────────────────────
+// Zarf: sayılan/sayılmayan oturum ve dersin sınırı satır başına DEĞİL ders başına bilgi.
+data class AttendanceSummaryDto(
+    @SerializedName("toplam_oturum") val toplamOturum: Int = 0,     // kapanmış (sayılan) oturum
+    @SerializedName("acik_oturum") val acikOturum: Int = 0,         // hâlâ açık → sayılmadı
+    @SerializedName("limit_yuzde") val limitYuzde: Int = 30,
+    val ogrenciler: List<AttendanceSummaryRowDto> = emptyList(),
+)
+
+data class AttendanceSummaryRowDto(
+    @SerializedName("student_id") val studentId: String,
+    val toplam: Int = 0,
+    val katildi: Int = 0,
+    val kacirdi: Int = 0,
+    @SerializedName("devamsizlik_yuzde") val devamsizlikYuzde: Int = 0,
+)
+
+// Öğrencinin kendi özeti: yüzde + "sınıra ne kadar kaldı".
+data class MyAttendanceSummaryDto(
+    val toplam: Int = 0,
+    @SerializedName("acik_oturum") val acikOturum: Int = 0,
+    val katildi: Int = 0,
+    val kacirdi: Int = 0,
+    @SerializedName("devamsizlik_yuzde") val devamsizlikYuzde: Int = 0,
+    @SerializedName("limit_yuzde") val limitYuzde: Int = 30,
+    @SerializedName("kalan_hak") val kalanHak: Int = 0,     // sınırı aşmadan kaçırabileceği oturum
+    val risk: Boolean = false,
+)
+
+data class AttendanceSettingsDto(
+    @SerializedName("course_id") val courseId: String = "",
+    @SerializedName("limit_yuzde") val limitYuzde: Int = 30,
+    val varsayilan: Boolean = false,                        // true → ders için ayar satırı yok
+)
+
+data class AttendanceLimitRequest(
+    @SerializedName("limit_yuzde") val limitYuzde: Int,
+)

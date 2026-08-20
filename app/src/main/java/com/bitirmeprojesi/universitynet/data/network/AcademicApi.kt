@@ -10,6 +10,7 @@ import com.bitirmeprojesi.universitynet.data.network.dto.CourseUpdate
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentUpdate
+import com.bitirmeprojesi.universitynet.data.network.dto.CourseRosterDto
 import com.bitirmeprojesi.universitynet.data.network.dto.DirectoryProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.EnrollmentCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.EnrollmentDto
@@ -195,6 +196,13 @@ interface AcademicApi {
         @Path("id") courseId: String,
         @Path("teacherId") teacherId: String,
     ): Response<Unit>
+
+    // Yoklama listesi: dersin öğrencileri + öğrenci numarası (yalnız dersin öğretmeni/admin)
+    @GET("academic/courses/{id}/roster")
+    suspend fun courseRoster(
+        @Header("Authorization") bearer: String,
+        @Path("id") courseId: String,
+    ): List<CourseRosterDto>
 
     // ── Derse öğrenci kaydı (N:M) ──────────────────────────────────────────
     @GET("academic/courses/{id}/students")

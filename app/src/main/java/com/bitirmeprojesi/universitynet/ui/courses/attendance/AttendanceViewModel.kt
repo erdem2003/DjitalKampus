@@ -9,7 +9,10 @@ import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceQrDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRecordDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRosterDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSessionDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSummaryDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MyAttendanceDto
+import com.bitirmeprojesi.universitynet.data.network.dto.MyAttendanceSummaryDto
+import com.bitirmeprojesi.universitynet.data.repository.AcademicRepository
 import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
 import com.bitirmeprojesi.universitynet.data.repository.CoursewareRepository
 import com.bitirmeprojesi.universitynet.data.repository.DirectoryRepository
@@ -33,6 +36,7 @@ import javax.inject.Inject
 class AttendanceViewModel @Inject constructor(
     private val courseware: CoursewareRepository,
     private val directory: DirectoryRepository,
+    private val academic: AcademicRepository,
     auth: AuthRepository,
 ) : ViewModel() {
 
@@ -60,13 +64,33 @@ class AttendanceViewModel @Inject constructor(
         private set
     var namesById by mutableStateOf<Map<String, String>>(emptyMap())
         private set
+    var numbersById by mutableStateOf<Map<String, String>>(emptyMap())   // user_id → öğrenci no
+        private set
 
     private var pollJob: Job? = null
 
     fun start(courseId: String) {
         if (this.courseId == courseId) return
         this.courseId = courseId
-        if (canManage) loadSessions() else loadMyAttendance()
+        if (canManage) {
+            loadSessions()
+            loadNumbers()          // öğrenci numaraları (ders listesi açılışında BİR kez)
+            loadSummary()
+        } else {
+            loadMyAttendance()
+        }
+    }
+
+    /** Öğrenci numaraları — academic'in derse özel ucundan (numara identity'de değil academic'te,
+     *  ve /directory'de DEĞİL: orası girişli herkese açık olduğu için numara oraya konulamaz). */
+    private fun loadNumbers() {
+        viewModelScope.launch {
+            academic.courseRoster(courseId).onSuccess { satirlar ->
+                numbersById = satirlar.filter { it.studentNumber != null }
+                    .associate { it.userId to it.studentNumber!! }
+            }
+            // Hata kritik DEĞİL: numara görünmez ama yoklama listesi çalışmaya devam eder.
+        }
     }
 
     fun loadSessions() {
@@ -115,7 +139,9 @@ class AttendanceViewModel @Inject constructor(
         pollJob?.cancel(); pollJob = null
         viewModelScope.launch {
             courseware.closeAttendanceSession(s.id)
-                .onSuccess { activeSession = null; currentQr = null; loadSessions() }
+                // Oturum kapanınca devamsızlık yüzdeleri DEĞİŞİR (yalnız kapalı oturumlar sayılır)
+                // → panel bayat kalmasın diye özet de tazelenir.
+                .onSuccess { activeSession = null; currentQr = null; loadSessions(); loadSummary() }
                 .onFailure { error = it.toMessage() }
         }
     }
@@ -154,8 +180,55 @@ class AttendanceViewModel @Inject constructor(
 
     fun nameFor(userId: String): String = namesById[userId] ?: "Öğrenci ${userId.take(6)}"
 
+    /** Öğrenci numarası — profili atanmamış öğrencide null (satır bozulmasın diye alt satır çizilmez). */
+    fun numberFor(userId: String): String? = numbersById[userId]
+
+    // ── Öğretmen: devamsızlık paneli (F28 Faz 4) ─────────────────────────────
+    // Ayrı sekme: oturum listesi "bu hafta kim geldi", devamsızlık "dönem boyunca kim riskte".
+    // İkisi farklı soru, aynı ekrana sığmazdı.
+    var showSummary by mutableStateOf(false)                  // false = Yoklamalar, true = Devamsızlık
+        private set
+    var summary by mutableStateOf<AttendanceSummaryDto?>(null)
+        private set
+    var loadingSummary by mutableStateOf(false)
+        private set
+
+    fun selectTab(devamsizlik: Boolean) {
+        showSummary = devamsizlik
+        if (devamsizlik) loadSummary()                        // sekmeye her girişte taze (yoklama arada kapanmış olabilir)
+    }
+
+    fun loadSummary() {
+        if (!canManage) return
+        loadingSummary = true
+        viewModelScope.launch {
+            courseware.attendanceSummary(courseId)
+                .onSuccess { summary = it; ensureNames() }
+                .onFailure { error = it.toMessage() }
+            loadingSummary = false
+        }
+    }
+
+    /** Ders bazlı devamsızlık sınırı (%). Sabit değil: üniversiteye ve derse göre değişir. */
+    fun setLimit(limit: Int) {
+        if (working) return
+        working = true; error = null
+        viewModelScope.launch {
+            courseware.setAttendanceLimit(courseId, limit)
+                .onSuccess { s -> summary = summary?.copy(limitYuzde = s.limitYuzde) }
+                .onFailure { error = it.toMessage() }
+            working = false
+        }
+    }
+
+    /** Sınırı aşan öğrenci sayısı — sekme başlığındaki rozet. */
+    val riskliSayisi: Int
+        get() = summary?.let { o -> o.ogrenciler.count { it.devamsizlikYuzde > o.limitYuzde } } ?: 0
+
     // ── Öğrenci tarafı ──────────────────────────────────────────────────────
     var myAttendance by mutableStateOf<List<MyAttendanceDto>>(emptyList())   // hafta hafta devamsızlık
+        private set
+    var mySummary by mutableStateOf<MyAttendanceSummaryDto?>(null)           // yüzde + sınıra kalan
         private set
     var loadingMine by mutableStateOf(false)
         private set
@@ -177,6 +250,9 @@ class AttendanceViewModel @Inject constructor(
         loadingMine = true
         viewModelScope.launch {
             courseware.myAttendance(courseId).onSuccess { myAttendance = it }.onFailure { error = it.toMessage() }
+            // Özet AYRI uçtan: yüzde ve sınır sunucuda hesaplanır (liste yanıtı zarfa çevrilip
+            // çalışan sözleşme kırılmasın diye). Hata kritik değil — liste yine görünür.
+            courseware.myAttendanceSummary(courseId).onSuccess { mySummary = it }
             loadingMine = false
         }
     }

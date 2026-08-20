@@ -5,11 +5,15 @@ import com.bitirmeprojesi.universitynet.data.network.dto.AssignmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceQrDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRecordDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRosterDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceLimitRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceScanRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceScanResultDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSessionDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSessionOpenRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSettingsDto
+import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSummaryDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MyAttendanceDto
+import com.bitirmeprojesi.universitynet.data.network.dto.MyAttendanceSummaryDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MaterialCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MaterialDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SubmissionCreateRequest
@@ -20,6 +24,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 
 /**
@@ -79,4 +84,17 @@ interface CoursewareApi {
 
     @GET("courseware/courses/{courseId}/attendance/my")
     suspend fun myAttendance(@Header("Authorization") bearer: String, @Path("courseId") courseId: String): List<MyAttendanceDto>
+
+    // Devamsızlık paneli — öğretmen ders tablosunu, öğrenci kendi özetini görür.
+    @GET("courseware/courses/{courseId}/attendance/summary")
+    suspend fun attendanceSummary(@Header("Authorization") bearer: String, @Path("courseId") courseId: String): AttendanceSummaryDto
+
+    @GET("courseware/courses/{courseId}/attendance/my/summary")
+    suspend fun myAttendanceSummary(@Header("Authorization") bearer: String, @Path("courseId") courseId: String): MyAttendanceSummaryDto
+
+    @GET("courseware/courses/{courseId}/attendance/settings")
+    suspend fun attendanceSettings(@Header("Authorization") bearer: String, @Path("courseId") courseId: String): AttendanceSettingsDto
+
+    @PUT("courseware/courses/{courseId}/attendance/settings")
+    suspend fun setAttendanceLimit(@Header("Authorization") bearer: String, @Path("courseId") courseId: String, @Body body: AttendanceLimitRequest): AttendanceSettingsDto
 }
