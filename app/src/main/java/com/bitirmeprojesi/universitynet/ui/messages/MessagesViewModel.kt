@@ -20,6 +20,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.bitirmeprojesi.universitynet.data.network.dto.DirectoryProfileDto
+import com.bitirmeprojesi.universitynet.data.network.dto.BoslukDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageSearchDto
 import com.bitirmeprojesi.universitynet.data.network.dto.PublicProfileDto
@@ -528,6 +529,38 @@ class MessagesViewModel @Inject constructor(
     }
 
     /** Grup başlığına dokununca: üye listesini aç (sunucudan tazele). */
+    // ── Blok 5: ortak boş saat ───────────────────────────────────────────────
+    // Grup üyelerinin kesişen boşlukları. Sunucu KİMSENİN programını döndürmüyor; burada
+    // da yalnız aralıklar tutuluyor — ekranda "kim ne zaman derste" gösterilemez.
+    var boslukAcik by mutableStateOf(false); private set
+    var bosluklar by mutableStateOf<List<BoslukDto>>(emptyList()); private set
+    var boslukProgramsiz by mutableStateOf<List<String>>(emptyList()); private set
+    var boslukYukleniyor by mutableStateOf(false); private set
+    var boslukKisiSayisi by mutableStateOf(0); private set
+
+    /** Odanın üyeleri için ortak boşlukları çek. Üye listesi zaten oda açılışında geldi. */
+    fun ortakBoslukBul(enAzDakika: Int = 60) {
+        val uyeler = members.map { it.userId }
+        if (uyeler.isEmpty()) return
+        boslukAcik = true; boslukYukleniyor = true; bosluklar = emptyList()
+        viewModelScope.launch {
+            academic.ortakBosluk(uyeler, enAzDakika)
+                .onSuccess {
+                    bosluklar = it.araliklar
+                    boslukProgramsiz = it.programsiz
+                    boslukKisiSayisi = it.kisiSayisi
+                }
+                .onFailure { errorMessage = it.toMessage() }
+            boslukYukleniyor = false
+        }
+    }
+
+    fun boslukKapat() { boslukAcik = false }
+
+    /** Programsız kişilerin adı — uyarı metninde gösterilecek (rehberden çözülüyor). */
+    fun boslukProgramsizAdlar(): String =
+        boslukProgramsiz.joinToString(", ") { namesById[it] ?: "bir kişi" }
+
     fun openMembers() {
         val room = selectedRoom ?: return
         membersOpen = true

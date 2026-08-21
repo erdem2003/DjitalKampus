@@ -5,6 +5,8 @@ import com.bitirmeprojesi.universitynet.data.network.dto.CallEndedDto
 import com.bitirmeprojesi.universitynet.data.network.dto.CallStartedDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingEndedDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingStartedDto
+import com.bitirmeprojesi.universitynet.data.network.dto.ElOlayiDto
+import com.bitirmeprojesi.universitynet.data.network.dto.PulseDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.ReactionDto
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
@@ -116,7 +118,16 @@ class AppSocketManager @Inject constructor(
      * Cevap REST'ten tek parça dönüyor; bu akış yalnızca beklerken ne olup bittiğini
      * göstermek için — kaçırılırsa hiçbir şey bozulmaz.
      */
+    // Blok 6 — ders içi etkileşim. Sunucu bunları `rt:user:<id>` zarfında yolluyor;
+    // realtime-gateway'e DOKUNULMADI (yeni `type` koymak yetti).
+    private val _handRaised = MutableSharedFlow<ElOlayiDto>(extraBufferCapacity = 32)
+    private val _handLowered = MutableSharedFlow<ElOlayiDto>(extraBufferCapacity = 32)
+    private val _pulse = MutableSharedFlow<PulseDto>(extraBufferCapacity = 16)
+
     private val _assistantStep = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    val handRaised: SharedFlow<ElOlayiDto> = _handRaised.asSharedFlow()
+    val handLowered: SharedFlow<ElOlayiDto> = _handLowered.asSharedFlow()
+    val pulse: SharedFlow<PulseDto> = _pulse.asSharedFlow()
     val assistantStep: SharedFlow<String> = _assistantStep.asSharedFlow()
 
     /** Taze token al → WS aç. Zaten aktifse hiçbir şey yapmaz.
@@ -197,6 +208,17 @@ class AppSocketManager @Inject constructor(
                     }
                     "room.updated" -> env.data?.let {
                         _roomUpdated.tryEmit(gson.fromJson(it, RoomDto::class.java))
+                    }
+                    "hand.raised" -> env.data?.let {
+                        _handRaised.tryEmit(gson.fromJson(it, ElOlayiDto::class.java))
+                    }
+                    "hand.lowered" -> env.data?.let {
+                        _handLowered.tryEmit(gson.fromJson(it, ElOlayiDto::class.java))
+                    }
+                    // Anketin üç hâli (açıldı/oy geldi/kapandı) TEK akışta: hepsi aynı
+                    // nesnenin güncel hâlini taşıyor, ekran son gelene bakıyor.
+                    "pulse.opened", "pulse.updated", "pulse.closed" -> env.data?.let {
+                        _pulse.tryEmit(gson.fromJson(it, PulseDto::class.java))
                     }
                     "meeting.started" -> env.data?.let {
                         _meetingStarted.tryEmit(gson.fromJson(it, MeetingStartedDto::class.java))

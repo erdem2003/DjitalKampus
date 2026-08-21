@@ -39,6 +39,14 @@ data class AssignmentDto(
     @SerializedName("my_media_id") val myMediaId: String? = null,
     @SerializedName("my_is_late") val myIsLate: Boolean? = null,
     @SerializedName("my_submitted_at") val mySubmittedAt: String? = null,
+    // Blok 9 — not defteri. `myGrade` YALNIZ isteği yapanın notu (sunucu başkasınınkini
+    // bu uçtan hiç döndürmüyor); `gradedCount` öğretmenin "kaç tanesini okudum" sayacı.
+    @SerializedName("graded_count") val gradedCount: Int = 0,
+    @SerializedName("my_grade") val myGrade: Double? = null,
+    @SerializedName("my_feedback") val myFeedback: String? = null,
+    @SerializedName("my_graded_at") val myGradedAt: String? = null,
+    @SerializedName("max_points") val maxPoints: Double = 100.0,
+    val weight: Double = 1.0,
 )
 
 data class AssignmentCreateRequest(
@@ -46,6 +54,9 @@ data class AssignmentCreateRequest(
     val description: String? = null,
     @SerializedName("due_at") val dueAt: String,           // ISO "yyyy-MM-ddTHH:mm"
     @SerializedName("media_id") val mediaId: String? = null,
+    // Blok 9: ikisi de varsayılanlı — form bunları sormasa da eski davranış sürüyor.
+    @SerializedName("max_points") val maxPoints: Double = 100.0,
+    val weight: Double = 1.0,
 )
 
 // ── Teslim ──────────────────────────────────────────────────────────────────
@@ -59,6 +70,10 @@ data class SubmissionRowDto(
     @SerializedName("media_id") val mediaId: String? = null,
     @SerializedName("is_late") val isLate: Boolean? = null,
     @SerializedName("submitted_at") val submittedAt: String? = null,
+    val grade: Double? = null,
+    val feedback: String? = null,
+    @SerializedName("graded_by") val gradedBy: String? = null,
+    @SerializedName("graded_at") val gradedAt: String? = null,
 )
 
 // ── QR Yoklama ────────────────────────────────────────────────────────────────
@@ -157,4 +172,78 @@ data class AttendanceSettingsDto(
 
 data class AttendanceLimitRequest(
     @SerializedName("limit_yuzde") val limitYuzde: Int,
+)
+
+// ── Anonim ders değerlendirme (Blok 7) ──────────────────────────────────────
+// Sunucu KİMLİK saklamıyor (yalnız HMAC anahtarı) → "kendi değerlendirmemi getir/düzenle"
+// diye bir uç yok; yalnız "değerlendirdim mi" sorusu cevaplanabiliyor.
+data class ReviewCreateRequest(
+    val ogretim: Int,
+    val icerik: Int,
+    val iletisim: Int,
+    val yorum: String? = null,
+)
+
+data class ReviewDurumDto(
+    val degerlendirdim: Boolean = false,
+    @SerializedName("acik_mi") val acikMi: Boolean = true,
+)
+
+data class ReviewOzetDto(
+    val adet: Int = 0,
+    // yeterli=false → ortalamalar null: eşik altında sonuç göstermek küçük sınıfta
+    // kimliği ifşa ederdi.
+    val yeterli: Boolean = false,
+    val esik: Int = 3,
+    val ogretim: Double? = null,
+    val icerik: Double? = null,
+    val iletisim: Double? = null,
+    val yorumlar: List<String> = emptyList(),
+)
+
+// ── Not defteri (Blok 9) ─────────────────────────────────────────────────────
+// Not KİŞİSEL VERİ: `my_*` alanları YALNIZ isteği yapanın notunu taşır (sunucu
+// başkasınınkini bu uçtan hiç döndürmüyor), tablo ise ayrı ve öğretmene özel bir uçta.
+data class GradeUpdateRequest(
+    val grade: Double,
+    val feedback: String? = null,
+)
+
+data class GradeSummaryRowDto(
+    @SerializedName("student_id") val studentId: String,
+    val ortalama: Double? = null,          // null = henüz notlandırılmış ödevi yok (0 DEĞİL)
+    val notlandirilan: Int = 0,
+    val notlandirilmamis: Int = 0,
+    @SerializedName("teslim_etmedi") val teslimEtmedi: Int = 0,
+    @SerializedName("odev_sayisi") val odevSayisi: Int = 0,
+)
+
+data class GradeSummaryDto(
+    @SerializedName("course_id") val courseId: String,
+    @SerializedName("odev_sayisi") val odevSayisi: Int = 0,
+    @SerializedName("agirlik_toplami") val agirlikToplami: Double = 0.0,
+    val satirlar: List<GradeSummaryRowDto> = emptyList(),
+)
+
+data class MyGradeRowDto(
+    @SerializedName("assignment_id") val assignmentId: String,
+    val title: String,
+    @SerializedName("due_at") val dueAt: String,
+    @SerializedName("max_points") val maxPoints: Double = 100.0,
+    val weight: Double = 1.0,
+    @SerializedName("teslim_etti") val teslimEtti: Boolean = false,
+    @SerializedName("is_late") val isLate: Boolean? = null,
+    @SerializedName("submitted_at") val submittedAt: String? = null,
+    val grade: Double? = null,
+    val feedback: String? = null,
+    @SerializedName("graded_at") val gradedAt: String? = null,
+)
+
+data class MyGradeSummaryDto(
+    @SerializedName("course_id") val courseId: String,
+    val ortalama: Double? = null,
+    val notlandirilan: Int = 0,
+    val bekleyen: Int = 0,                 // teslim etti, henüz okunmadı
+    @SerializedName("teslim_etmedi") val teslimEtmedi: Int = 0,
+    val odevler: List<MyGradeRowDto> = emptyList(),
 )

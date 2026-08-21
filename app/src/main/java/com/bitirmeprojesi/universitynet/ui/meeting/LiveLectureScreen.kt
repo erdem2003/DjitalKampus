@@ -4,12 +4,16 @@ import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +27,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.PanTool
+import androidx.compose.material.icons.filled.Poll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -34,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -76,6 +83,14 @@ fun LiveLectureScreen(
     viewModel: MeetingViewModel = aramaViewModel(),
 ) {
     LaunchedEffect(course.id) { viewModel.load(course.id) }
+
+    // Ders açıldığında el/anket durumunu çek ve canlı olayları dinle; ders kapanınca bırak.
+    // `DisposableEffect` yerine `LaunchedEffect(acikId)`: aynı VM Activity kapsamlı, ekran
+    // yeniden çizilince ikinci bir dinleyici açılmamalı (VM içinde eski Job iptal ediliyor).
+    val acikId = viewModel.acikToplanti?.id
+    LaunchedEffect(acikId) {
+        if (acikId != null) viewModel.dersIciBasla(acikId) else viewModel.dersIciBitir()
+    }
 
     // ÇAĞRI EKRANI ARTIK BURADA DEĞİL: uygulamanın kökündeki `AramaKatmani` çiziyor.
     // Böylece ders çağrısı da küçültülüp altta uygulama kullanılabiliyor ve aynı ekran
@@ -186,6 +201,14 @@ fun LiveLectureScreen(
                     )
                 } else {
                     BosDurum()
+                }
+            }
+
+            // ── Ders içi etkileşim (Blok 6) ─────────────────────────────────
+            // Yalnız ders AÇIKKEN anlamlı: el kaldırmak "şu an söz istiyorum" demek.
+            if (acik != null) {
+                item {
+                    DersIciPanel(viewModel = viewModel, meetingId = acik.id)
                 }
             }
 
@@ -441,4 +464,176 @@ private fun sureMetni(m: MeetingDto): String {
 private fun sureBicimle(saniye: Int): String {
     val dk = saniye / 60
     return if (dk >= 60) "${dk / 60} sa ${dk % 60} dk" else "$dk dk"
+}
+
+
+// ── Ders içi etkileşim paneli (Blok 6) ───────────────────────────────────────
+/**
+ * El kaldırma + nabız anketi. Öğrencide "Söz istiyorum" düğmesi ve açık ankete oy;
+ * öğretmende kalkık el listesi (ilk kaldıran önce) ve anket açma/kapatma.
+ *
+ * Anket sonucunda KİMİN ne oy verdiği YOK — sunucu da göndermiyor: sınıfın önünde
+ * sorulan bir soruda kişi bazlı sonuç, öğrencinin cevabını ifşa ederdi.
+ */
+@Composable
+private fun DersIciPanel(viewModel: MeetingViewModel, meetingId: String) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface).padding(16.dp),
+    ) {
+        Text("Ders içi", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(10.dp))
+
+        // ── El kaldırma ──────────────────────────────────────────────────────
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = { viewModel.eliDegistir(meetingId) },
+                shape = RoundedCornerShape(12.dp),
+                colors = if (viewModel.elimKalkik)
+                    ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                else ButtonDefaults.buttonColors(),
+            ) {
+                Icon(Icons.Filled.PanTool, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(if (viewModel.elimKalkik) "Elimi indir" else "Söz istiyorum")
+            }
+            Spacer(Modifier.weight(1f))
+            if (viewModel.kalkikEller.isNotEmpty()) {
+                Text("${viewModel.kalkikEller.size} el kalkık",
+                     style = MaterialTheme.typography.labelMedium,
+                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        // Öğretmen: sıradaki isimler. Sıra adalet meselesi — ilk kaldıran üstte.
+        if (viewModel.canManage && viewModel.kalkikEller.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            viewModel.kalkikEller.forEachIndexed { sira, el ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("${sira + 1}. ${viewModel.elAdi(el.userId)}",
+                         modifier = Modifier.weight(1f),
+                         color = MaterialTheme.colorScheme.onSurface)
+                    TextButton(onClick = { viewModel.eliIndir(meetingId, el.userId) }) {
+                        Text("Söz verdim")
+                    }
+                }
+            }
+        }
+
+        // ── Nabız anketi ─────────────────────────────────────────────────────
+        val nabiz = viewModel.aktifNabiz
+        Spacer(Modifier.height(12.dp))
+        if (nabiz == null) {
+            if (viewModel.canManage) {
+                OutlinedButton(onClick = viewModel::nabizPaneliniAc, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Poll, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text("Nabız anketi aç")
+                }
+            } else {
+                Text("Öğretmen anket açtığında burada görünecek.",
+                     style = MaterialTheme.typography.bodySmall,
+                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            Text(nabiz.question, fontWeight = FontWeight.SemiBold,
+                 color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(6.dp))
+            nabiz.options.forEachIndexed { i, secenek ->
+                // Sunucu sayımları JSON nesnesi olarak yolluyor → anahtarlar String.
+                val oy = nabiz.sayimlar[i.toString()] ?: 0
+                val oran = if (nabiz.toplam > 0) oy.toFloat() / nabiz.toplam else 0f
+                val benimki = nabiz.benimOyum == i
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = nabiz.status == "open") { viewModel.nabizOyVer(i) }
+                        .background(
+                            if (benimki) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Row {
+                        Text(secenek, modifier = Modifier.weight(1f),
+                             fontWeight = if (benimki) FontWeight.SemiBold else FontWeight.Normal,
+                             color = MaterialTheme.colorScheme.onSurface)
+                        // Öğretmen sayıyı görür; öğrenci yalnız kendi oyunu ve oranı.
+                        Text(if (viewModel.canManage) "$oy" else "",
+                             style = MaterialTheme.typography.labelMedium,
+                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    LinearProgressIndicator(progress = { oran },
+                                            modifier = Modifier.fillMaxWidth().height(3.dp))
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${nabiz.toplam} oy", style = MaterialTheme.typography.labelSmall,
+                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                     modifier = Modifier.weight(1f))
+                if (viewModel.canManage) {
+                    TextButton(onClick = viewModel::nabizKapat) { Text("Anketi kapat") }
+                }
+            }
+        }
+    }
+
+    if (viewModel.nabizAcikPanel) {
+        NabizAcDialog(
+            onKapat = viewModel::nabizPaneliniKapat,
+            onAc = { soru, secenekler -> viewModel.nabizAc(meetingId, soru, secenekler) },
+        )
+    }
+}
+
+@Composable
+private fun NabizAcDialog(onKapat: () -> Unit, onAc: (String, List<String>) -> Unit) {
+    var soru by remember { mutableStateOf("") }
+    // İki seçenekle başlıyor: nabız anketi hız için var, form doldurmak için değil.
+    var secenekler by remember { mutableStateOf(listOf("Evet", "Hayır")) }
+
+    AlertDialog(
+        onDismissRequest = onKapat,
+        title = { Text("Nabız anketi") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = soru, onValueChange = { soru = it },
+                    label = { Text("Soru") }, placeholder = { Text("Anlaşıldı mı?") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                secenekler.forEachIndexed { i, s ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = s,
+                            onValueChange = { yeni ->
+                                secenekler = secenekler.toMutableList().also { it[i] = yeni }
+                            },
+                            label = { Text("Seçenek ${i + 1}") },
+                            singleLine = true, modifier = Modifier.weight(1f),
+                        )
+                        if (secenekler.size > 2) {
+                            TextButton(onClick = {
+                                secenekler = secenekler.filterIndexed { j, _ -> j != i }
+                            }) { Text("Sil") }
+                        }
+                    }
+                }
+                if (secenekler.size < 6) {
+                    TextButton(onClick = { secenekler = secenekler + "" }) { Text("Seçenek ekle") }
+                }
+            }
+        },
+        confirmButton = {
+            val gecerli = soru.isNotBlank() && secenekler.count { it.isNotBlank() } >= 2
+            TextButton(enabled = gecerli,
+                       onClick = { onAc(soru, secenekler.filter { it.isNotBlank() }) }) {
+                Text("Aç")
+            }
+        },
+        dismissButton = { TextButton(onClick = onKapat) { Text("Vazgeç") } },
+    )
 }

@@ -839,6 +839,7 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
     ForwardDialog(viewModel)                                                 // ilet (forwarding null ise çizmez)
     if (viewModel.galleryOpen) MediaGalleryDialog(viewModel) { fullscreenId = it }
     if (viewModel.mentionsOpen) MentionsDialog(viewModel)
+    if (viewModel.boslukAcik) OrtakBoslukSheet(viewModel)   // Blok 5: ortak boş saat sonucu
     if (viewModel.groupEditOpen) GroupEditDialog(viewModel)
 }
 

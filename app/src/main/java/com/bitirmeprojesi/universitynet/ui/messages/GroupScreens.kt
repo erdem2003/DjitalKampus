@@ -27,11 +27,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -185,6 +188,17 @@ fun GroupMembersSheet(viewModel: MessagesViewModel) {
                              tint = MaterialTheme.colorScheme.error)
                     }
                 }
+            }
+
+            // Ortak boş saat (Blok 5): üye listesi zaten elde, ayrı kişi seçimi gerekmiyor.
+            // Ders odasında da anlamlı ("bu dersin grubu ne zaman toplanabilir").
+            OutlinedButton(
+                onClick = { viewModel.ortakBoslukBul() },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) {
+                Icon(Icons.Filled.EventAvailable, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text("Ortak boş saat bul")
             }
 
             LazyColumn(
@@ -343,3 +357,85 @@ private fun UyeEkleDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
     )
 }
+
+
+// ── Ortak boş saat sonucu (Blok 5) ───────────────────────────────────────────
+/**
+ * Kesişen boş aralıklar. Burada GÖSTERİLEMEYEN şey önemli: kimin ne zaman derste olduğu.
+ * Sunucu o veriyi hiç döndürmüyor (yalnız aralıklar) — yani gizlilik ekranın insafına
+ * bırakılmış bir seçim değil, veri sınırının kendisi.
+ */
+// ModalBottomSheet Material3'te hâlâ deneysel API → OptIn şart (GroupMembersSheet'te de var).
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OrtakBoslukSheet(viewModel: MessagesViewModel) {
+    ModalBottomSheet(onDismissRequest = viewModel::boslukKapat) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(max = 560.dp)) {
+            Text("Ortak boş saatler", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("${viewModel.boslukKisiSayisi} kişinin kesişen boşlukları",
+                 style = MaterialTheme.typography.bodySmall,
+                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            if (viewModel.boslukProgramsiz.isNotEmpty()) {
+                Spacer(Modifier.size(8.dp))
+                // Programsız kişi HER SAAT boş sayılıyor → sonuç olduğundan geniş görünür.
+                Text(
+                    "${viewModel.boslukProgramsizAdlar()} için ders programı yok; bu kişiler " +
+                        "her saat boş sayıldı.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            when {
+                viewModel.boslukYukleniyor ->
+                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+
+                viewModel.bosluklar.isEmpty() ->
+                    Text("Bu hafta ortak boş saat bulunamadı.",
+                         Modifier.padding(vertical = 24.dp),
+                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                else -> LazyColumn(
+                    Modifier.weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp),
+                ) {
+                    // Güne göre grupla: aynı günün aralıkları alt alta okunur olsun.
+                    val gunler = viewModel.bosluklar.groupBy { it.dayOfWeek }.toSortedMap()
+                    gunler.forEach { (gun, araliklar) ->
+                        item(key = "gun-$gun") {
+                            Text(gunAdi(gun), fontWeight = FontWeight.SemiBold,
+                                 color = MaterialTheme.colorScheme.onSurface,
+                                 modifier = Modifier.padding(top = 6.dp))
+                        }
+                        items(araliklar, key = { "$gun-${it.startTime}" }) { a ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("${a.startTime} – ${a.endTime}", modifier = Modifier.weight(1f),
+                                     color = MaterialTheme.colorScheme.onSurface)
+                                Text(sureMetni(a.dakika), style = MaterialTheme.typography.labelSmall,
+                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.size(12.dp))
+        }
+    }
+}
+
+private fun gunAdi(gun: Int): String = listOf(
+    "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar",
+).getOrElse(gun) { "?" }
+
+private fun sureMetni(dakika: Int): String =
+    if (dakika >= 60) "${dakika / 60} sa ${(dakika % 60).takeIf { it > 0 }?.let { "$it dk" } ?: ""}".trim()
+    else "$dakika dk"

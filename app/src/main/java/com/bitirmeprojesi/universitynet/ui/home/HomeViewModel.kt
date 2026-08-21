@@ -151,6 +151,40 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    // ── Süresi geçenler (yalnız admin) ───────────────────────────────────────
+    // Süresi dolan içerik akıştan DÜŞÜYOR ama silinmiyor; bu ekran onun tek görünür yeri.
+    // "Çöp kutusu" değil arşiv: 'geçen dönem ne duyurmuştuk' sorusunun cevabı burada.
+    var arsivAcik by mutableStateOf(false)
+        private set
+    var arsiv by mutableStateOf<List<FeedItemDto>>(emptyList())
+        private set
+    var arsivYukleniyor by mutableStateOf(false)
+        private set
+
+    val canSeeArchive: Boolean get() = role == "admin"
+
+    fun openArchive() {
+        if (!canSeeArchive) return
+        arsivAcik = true; arsivYukleniyor = true; error = null
+        viewModelScope.launch {
+            feed.listExpired()
+                .onSuccess { arsiv = it }
+                .onFailure { error = it.toMessage() }
+            arsivYukleniyor = false
+        }
+    }
+
+    fun closeArchive() { arsivAcik = false }
+
+    /** Arşivden kalıcı silme — otomatik silme işaretlenmemiş eski içerikler için. */
+    fun deleteFromArchive(itemId: String) {
+        viewModelScope.launch {
+            feed.delete(itemId)
+                .onSuccess { arsiv = arsiv.filter { it.id != itemId } }
+                .onFailure { error = it.toMessage() }
+        }
+    }
+
     fun canDelete(item: FeedItemDto): Boolean = role == "admin" || item.authorId == myUserId
 
     fun delete(itemId: String) {

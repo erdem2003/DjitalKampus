@@ -13,12 +13,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bitirmeprojesi.universitynet.data.network.dto.AssignmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MaterialDto
+import com.bitirmeprojesi.universitynet.data.network.dto.GradeSummaryDto
+import com.bitirmeprojesi.universitynet.data.network.dto.MyGradeSummaryDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SubmissionRowDto
 import com.bitirmeprojesi.universitynet.data.repository.MediaScope
 import com.bitirmeprojesi.universitynet.data.repository.AuthRepository
+import com.bitirmeprojesi.universitynet.data.network.dto.ReviewOzetDto
 import com.bitirmeprojesi.universitynet.data.repository.CoursewareRepository
 import com.bitirmeprojesi.universitynet.data.repository.DirectoryRepository
 import com.bitirmeprojesi.universitynet.data.repository.MediaRepository
+import com.bitirmeprojesi.universitynet.data.repository.MeetingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +43,7 @@ class CoursewareViewModel @Inject constructor(
     private val courseware: CoursewareRepository,
     private val media: MediaRepository,
     private val directory: DirectoryRepository,
+    private val meeting: MeetingRepository,
     private val auth: AuthRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
@@ -47,6 +52,61 @@ class CoursewareViewModel @Inject constructor(
     val canManage: Boolean = role == "teacher" || role == "admin"
 
     private var courseId: String = ""
+
+    // ══ Anonim ders değerlendirme (Blok 7) ═══════════════════════════════════
+    // Öğrencide: "değerlendirdim mi" + form. Öğretmende: toplu sonuç (eşik altındaysa gizli).
+    // Sunucu kimlik saklamadığı için kendi cevabımı geri OKUYAMIYORUM — yalnız verip
+    // vermediğim biliniyor. Bu bir eksiklik değil, anonimliğin kendisi.
+    var degerlendirmeAcik by mutableStateOf(false)
+        private set
+    var degerlendirdim by mutableStateOf(false)
+        private set
+    var degerlendirmeOzeti by mutableStateOf<ReviewOzetDto?>(null)
+        private set
+    var degerlendirmeYukleniyor by mutableStateOf(false)
+        private set
+    var degerlendirmeMesaji by mutableStateOf<String?>(null)
+        private set
+
+    fun degerlendirmeAc() { degerlendirmeAcik = true }
+    fun degerlendirmeKapat() { degerlendirmeAcik = false; degerlendirmeMesaji = null }
+
+    /** Ders detayı açılırken: role göre durum ya da özet çek (tek çağrı). */
+    fun degerlendirmeDurumunuYukle() {
+        if (courseId.isBlank()) return
+        degerlendirmeYukleniyor = true
+        viewModelScope.launch {
+            if (canManage) {
+                courseware.degerlendirmeOzeti(courseId).onSuccess { degerlendirmeOzeti = it }
+            } else {
+                courseware.degerlendirmeDurumu(courseId).onSuccess { degerlendirdim = it.degerlendirdim }
+            }
+            degerlendirmeYukleniyor = false
+        }
+    }
+
+    fun degerlendir(ogretim: Int, icerik: Int, iletisim: Int, yorum: String?) {
+        if (degerlendirmeYukleniyor) return
+        degerlendirmeYukleniyor = true; degerlendirmeMesaji = null
+        viewModelScope.launch {
+            courseware.degerlendir(courseId, ogretim, icerik, iletisim,
+                                   yorum?.trim()?.ifBlank { null })
+                .onSuccess {
+                    degerlendirdim = true
+                    degerlendirmeAcik = false
+                    degerlendirmeMesaji = "Değerlendirmen kaydedildi. Teşekkürler!"
+                }
+                .onFailure { e ->
+                    // 409 = zaten değerlendirdi (fikir değiştirme bilerek yok).
+                    degerlendirmeMesaji =
+                        if ((e as? retrofit2.HttpException)?.code() == 409) "Bu dersi zaten değerlendirdin."
+                        else "Değerlendirme gönderilemedi."
+                    degerlendirdim = (e as? retrofit2.HttpException)?.code() == 409
+                }
+            degerlendirmeYukleniyor = false
+        }
+    }
+
 
     var materials by mutableStateOf<List<MaterialDto>>(emptyList())
         private set
@@ -100,6 +160,9 @@ class CoursewareViewModel @Inject constructor(
             loadAttendanceSummary()
             isLoading = false
         }
+        // Rozet ayrı bir istek: ders içeriğinin yüklenmesini bekletmesin (LiveKit'e
+        // gidiyor, en yavaş halka o olabilir).
+        viewModelScope.launch { calismaOdasiDurumunuYukle() }
     }
 
     /** Hub'daki Yoklama kartı için özet metni (rol'e göre). Hata olursa kart yine çalışır (özet null). */
@@ -138,7 +201,8 @@ class CoursewareViewModel @Inject constructor(
     }
 
     // ── Ödev (öğretmen) ─────────────────────────────────────────────────────
-    fun createAssignment(title: String, description: String?, dueIso: String, uri: Uri?) {
+    fun createAssignment(title: String, description: String?, dueIso: String, uri: Uri?,
+                         maxPoints: Double = 100.0, weight: Double = 1.0) {
         if (isWorking) return
         isWorking = true; error = null
         viewModelScope.launch {
@@ -147,7 +211,8 @@ class CoursewareViewModel @Inject constructor(
                 mediaId = uploadFile(uri)
                 if (mediaId == null) { isWorking = false; return@launch }
             }
-            courseware.createAssignment(courseId, title.trim(), description?.trim()?.ifBlank { null }, dueIso, mediaId)
+            courseware.createAssignment(courseId, title.trim(), description?.trim()?.ifBlank { null },
+                                        dueIso, mediaId, maxPoints, weight)
                 .onSuccess { assignments = listOf(it) + assignments }
                 .onFailure { error = it.toMessage() }
             isWorking = false
@@ -199,6 +264,86 @@ class CoursewareViewModel @Inject constructor(
     }
 
     fun closeSubmissions() { submissionsFor = null; submissions = emptyList() }
+
+    // ══ Not defteri (Blok 9) ═════════════════════════════════════════════════
+    // Öğretmende sınıf tablosu, öğrencide KENDİ kartı. İki AYRI uç: öğrenciye açık
+    // olanda kimlik parametresi hiç yok, yani başkasının notunu isteyemiyor.
+    var notOzeti by mutableStateOf<GradeSummaryDto?>(null)
+        private set
+    var kendiNotlarim by mutableStateOf<MyGradeSummaryDto?>(null)
+        private set
+    var notYukleniyor by mutableStateOf(false)
+        private set
+    var notMesaji by mutableStateOf<String?>(null)
+        private set
+
+    fun notlariYukle() {
+        if (courseId.isBlank() || notYukleniyor) return
+        notYukleniyor = true
+        viewModelScope.launch {
+            if (canManage) {
+                courseware.notOzeti(courseId).onSuccess { notOzeti = it }
+                    .onFailure { error = it.toMessage() }
+                // Tabloda ad göstermek için rehber (identity). Teslim panelinde de aynı
+                // harita kullanılıyor — bir kez yüklenip paylaşılıyor.
+                if (namesById.isEmpty()) {
+                    directory.directory().onSuccess { users -> namesById = users.associate { it.id to it.fullName } }
+                }
+            }
+            else courseware.kendiNotlarim(courseId).onSuccess { kendiNotlarim = it }
+                .onFailure { error = it.toMessage() }
+            notYukleniyor = false
+        }
+    }
+
+    /**
+     * Öğretmenin not girişi. Başarıda hem teslim satırını hem ÖDEV KARTINI güncelliyoruz:
+     * "kaç tanesini okudum" sayacı (graded_count) listeden geliyor ve yeniden yüklemeden
+     * artmalı — yoksa öğretmen not verdikçe sayacın değişmediğini görür.
+     */
+    fun notVer(assignmentId: String, studentId: String, grade: Double, feedback: String?) {
+        if (isWorking) return
+        isWorking = true; notMesaji = null
+        viewModelScope.launch {
+            courseware.notVer(assignmentId, studentId, grade, feedback?.trim()?.ifBlank { null })
+                .onSuccess { row ->
+                    val ilkNotMu = submissions.firstOrNull { it.studentId == studentId }?.grade == null
+                    submissions = submissions.map { if (it.studentId == studentId) row else it }
+                    if (ilkNotMu) assignments = assignments.map {
+                        if (it.id == assignmentId) it.copy(gradedCount = it.gradedCount + 1) else it
+                    }
+                    notMesaji = "Not kaydedildi."
+                    // Sınıf tablosu açıksa ortalamalar da tazelensin (ağırlıklı hesap sunucuda).
+                    if (notOzeti != null) courseware.notOzeti(courseId).onSuccess { notOzeti = it }
+                }
+                .onFailure { e ->
+                    // 400 = ödevin tavanını aştı (sunucu `max_points`'e bakıyor),
+                    // 404 = öğrenci teslim etmemiş (notun asılacağı satır yok).
+                    notMesaji = when ((e as? HttpException)?.code()) {
+                        400 -> "Not, ödevin tavanını aşamaz."
+                        404 -> "Bu öğrenci teslim etmemiş; not verilemez."
+                        else -> e.toMessage()
+                    }
+                }
+            isWorking = false
+        }
+    }
+
+    fun notMesajiniTemizle() { notMesaji = null }
+
+    // ══ Çalışma odası rozeti (Blok 8) ════════════════════════════════════════
+    // null = henüz sorulmadı/soru başarısız → kart "Birlikte çalış" yazar. 0 ile
+    // karıştırılmamalı: 0 "şu an boş" demek ve kullanıcıya farklı bir şey söylüyor.
+    var calisanSayisi by mutableStateOf<Int?>(null)
+        private set
+
+    /** Best-effort: meeting-service ya da LiveKit düşükse kart yine çalışır, rozet çıkmaz. */
+    fun calismaOdasiDurumunuYukle() {
+        if (courseId.isBlank()) return
+        viewModelScope.launch {
+            meeting.calismaOdasiDurumu(courseId).onSuccess { calisanSayisi = it.sayi }
+        }
+    }
     fun nameFor(userId: String): String = namesById[userId] ?: "Öğrenci ${userId.take(6)}"
 
     // ── Dosya aç (materyal / ödev eki / teslim) ──────────────────────────────

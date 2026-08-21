@@ -1,6 +1,12 @@
 package com.bitirmeprojesi.universitynet.data.repository
 
 import com.bitirmeprojesi.universitynet.data.network.AssistantApi
+import com.bitirmeprojesi.universitynet.data.network.dto.QuizCevapRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.QuizDenemeDto
+import com.bitirmeprojesi.universitynet.data.network.dto.QuizDto
+import com.bitirmeprojesi.universitynet.data.network.dto.QuizIsteRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.QuizSoruDto
+import com.bitirmeprojesi.universitynet.data.network.dto.QuizSoruGuncelleRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.AdminUsageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.ReindexRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.ReindexResponse
@@ -84,4 +90,40 @@ class AssistantRepository @Inject constructor(
 
     private fun Response<Unit>.unit(): Unit =
         if (isSuccessful) Unit else throw HttpException(this)
+
+    // ── Quiz (Blok 10) ──────────────────────────────────────────────────────
+    suspend fun quizIste(materialId: String, soruSayisi: Int): Result<QuizDto> =
+        call { api.quizIste(it, QuizIsteRequest(materialId, soruSayisi)) }
+
+    suspend fun dersinQuizleri(courseId: String): Result<List<QuizDto>> =
+        call { api.dersinQuizleri(it, courseId) }
+
+    suspend fun quizDetayi(id: String): Result<QuizDto> = call { api.quizDetayi(it, id) }
+
+    suspend fun soruDuzelt(quizId: String, questionId: String, soru: String?,
+                           secenekler: List<String>?, dogruIndex: Int?,
+                           aciklama: String?): Result<QuizSoruDto> =
+        call { api.soruDuzelt(it, quizId, questionId,
+                              QuizSoruGuncelleRequest(soru, secenekler, dogruIndex, aciklama)) }
+
+    // `.unit()` şart: `map { }` yapsaydık 400 yanıtı da "başarılı" sayılırdı
+    // (Retrofit `Response<Unit>` hata durumunda da normal döner).
+    suspend fun soruSil(quizId: String, questionId: String): Result<Unit> =
+        call { api.soruSil(it, quizId, questionId).unit() }
+
+    suspend fun quizYayinla(id: String): Result<QuizDto> = call { api.quizYayinla(it, id) }
+
+    suspend fun quizSil(id: String): Result<Unit> = call { api.quizSil(it, id).unit() }
+
+    suspend fun denemeBaslat(id: String): Result<QuizDto> = call { api.denemeBaslat(it, id) }
+
+    suspend fun cevapla(attemptId: String, questionId: String, secilen: Int): Result<Unit> =
+        call { api.cevapla(it, attemptId, QuizCevapRequest(questionId, secilen)) }.map { }
+
+    suspend fun denemeyiBitir(attemptId: String): Result<QuizDenemeDto> =
+        call { api.denemeyiBitir(it, attemptId) }
+
+    suspend fun denemelerim(quizId: String): Result<List<QuizDenemeDto>> =
+        call { api.denemelerim(it, quizId) }
+
 }

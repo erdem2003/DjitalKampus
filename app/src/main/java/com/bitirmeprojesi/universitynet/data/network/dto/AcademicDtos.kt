@@ -202,6 +202,30 @@ data class CourseRosterDto(
     @SerializedName("class_year") val classYear: Int? = null,
 )
 
+// ── Ortak boş saat (Blok 5) ─────────────────────────────────────────────────
+// İstek yalnız KİMLERİN kesişimi sorulduğunu söyler; yanıt kimsenin programını taşımaz.
+data class OrtakBoslukRequest(
+    @SerializedName("user_ids") val userIds: List<String>,
+    @SerializedName("gun_basi") val gunBasi: String = "08:00",
+    @SerializedName("gun_sonu") val gunSonu: String = "22:00",
+    @SerializedName("en_az_dakika") val enAzDakika: Int = 30,
+)
+
+data class OrtakBoslukDto(
+    @SerializedName("kisi_sayisi") val kisiSayisi: Int = 0,
+    // Programı olmayan kişiler: "her saat boş" sayılıp kesişimi genişletiyorlar.
+    // Kullanıcı bunu görmeden buluşma ayarlamamalı.
+    val programsiz: List<String> = emptyList(),
+    val araliklar: List<BoslukDto> = emptyList(),
+)
+
+data class BoslukDto(
+    @SerializedName("day_of_week") val dayOfWeek: Int = 0,   // 0 = Pazartesi
+    @SerializedName("start_time") val startTime: String = "",
+    @SerializedName("end_time") val endTime: String = "",
+    val dakika: Int = 0,
+)
+
 // ── Toplu atama (derse çoklu öğrenci/öğretmen) ───────────────────────────────
 data class BulkUserIdsRequest(@SerializedName("user_ids") val userIds: List<String>)
 

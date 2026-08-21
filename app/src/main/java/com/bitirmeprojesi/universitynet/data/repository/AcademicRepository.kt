@@ -12,6 +12,8 @@ import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentUpdate
 import com.bitirmeprojesi.universitynet.data.network.dto.AdminStudentDto
+import com.bitirmeprojesi.universitynet.data.network.dto.OrtakBoslukDto
+import com.bitirmeprojesi.universitynet.data.network.dto.OrtakBoslukRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.CourseRosterDto
 import com.bitirmeprojesi.universitynet.data.network.dto.DirectoryProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.EnrollmentCreate
@@ -56,6 +58,10 @@ class AcademicRepository @Inject constructor(
 
     // Kim hangi bölümde (Keşfet ekranı — identity rehberiyle user_id'den birleşir).
     suspend fun directory(): Result<List<DirectoryProfileDto>> = call { api.directory(it) }
+
+    /** Ortak boş saat (grup buluşması). Çağıran sunucuda otomatik listeye ekleniyor. */
+    suspend fun ortakBosluk(userIds: List<String>, enAzDakika: Int = 30): Result<OrtakBoslukDto> =
+        call { api.ortakBosluk(it, OrtakBoslukRequest(userIds, enAzDakika = enAzDakika)) }
 
     /** Admin panosu: tüm öğrenci profilleri (numara dahil). Yalnız admin. */
     suspend fun adminStudents(): Result<List<AdminStudentDto>> = call { api.adminStudents(it) }

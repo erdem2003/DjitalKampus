@@ -11,6 +11,13 @@ import com.bitirmeprojesi.universitynet.data.network.dto.ReindexResponse
 import com.bitirmeprojesi.universitynet.data.network.dto.RagChatResponse
 import com.bitirmeprojesi.universitynet.data.network.dto.ConversationDto
 import com.bitirmeprojesi.universitynet.data.network.dto.VoiceResponse
+import com.bitirmeprojesi.universitynet.data.network.dto.QuizCevapKaydiDto
+import com.bitirmeprojesi.universitynet.data.network.dto.QuizCevapRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.QuizDenemeDto
+import com.bitirmeprojesi.universitynet.data.network.dto.QuizDto
+import com.bitirmeprojesi.universitynet.data.network.dto.QuizIsteRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.QuizSoruDto
+import com.bitirmeprojesi.universitynet.data.network.dto.QuizSoruGuncelleRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.VoiceSessionDto
 import okhttp3.MultipartBody
 import retrofit2.Response
@@ -20,6 +27,7 @@ import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.PATCH
 import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -107,4 +115,81 @@ interface AssistantApi {
         @Header("Authorization") bearer: String,
         @Body body: ReindexRequest,
     ): ReindexResponse
+
+    // ══ Quiz (Blok 10) ═══════════════════════════════════════════════════════
+    // Üretim KUYRUĞA giriyor (202): 40 parçadan 10 soru üretmek onlarca saniye sürüyor,
+    // istek yolunda beklemek nginx'in okuma zaman aşımına takılırdı.
+    @POST("assistant/quizzes")
+    suspend fun quizIste(
+        @Header("Authorization") bearer: String,
+        @Body body: QuizIsteRequest,
+    ): QuizDto
+
+    /** Öğrenci YALNIZ yayınlanmışları görür — taslak listede hiç yok (sunucu süzüyor). */
+    @GET("assistant/courses/{courseId}/quizzes")
+    suspend fun dersinQuizleri(
+        @Header("Authorization") bearer: String,
+        @Path("courseId") courseId: String,
+    ): List<QuizDto>
+
+    @GET("assistant/quizzes/{id}")
+    suspend fun quizDetayi(
+        @Header("Authorization") bearer: String,
+        @Path("id") id: String,
+    ): QuizDto
+
+    @PATCH("assistant/quizzes/{quizId}/questions/{questionId}")
+    suspend fun soruDuzelt(
+        @Header("Authorization") bearer: String,
+        @Path("quizId") quizId: String,
+        @Path("questionId") questionId: String,
+        @Body body: QuizSoruGuncelleRequest,
+    ): QuizSoruDto
+
+    @DELETE("assistant/quizzes/{quizId}/questions/{questionId}")
+    suspend fun soruSil(
+        @Header("Authorization") bearer: String,
+        @Path("quizId") quizId: String,
+        @Path("questionId") questionId: String,
+    ): Response<Unit>
+
+    /** ONAY KAPISI: bu çağrıdan önce hiçbir öğrenci soruları göremez. */
+    @POST("assistant/quizzes/{id}/publish")
+    suspend fun quizYayinla(
+        @Header("Authorization") bearer: String,
+        @Path("id") id: String,
+    ): QuizDto
+
+    @DELETE("assistant/quizzes/{id}")
+    suspend fun quizSil(
+        @Header("Authorization") bearer: String,
+        @Path("id") id: String,
+    ): Response<Unit>
+
+    /** Yeni deneme + sorular (CEVAPSIZ) tek istekte. */
+    @POST("assistant/quizzes/{id}/attempts")
+    suspend fun denemeBaslat(
+        @Header("Authorization") bearer: String,
+        @Path("id") id: String,
+    ): QuizDto
+
+    @POST("assistant/quizzes/attempts/{attemptId}/answers")
+    suspend fun cevapla(
+        @Header("Authorization") bearer: String,
+        @Path("attemptId") attemptId: String,
+        @Body body: QuizCevapRequest,
+    ): QuizCevapKaydiDto
+
+    /** Denemeyi bitirir → puan + doğru cevaplar + KAYNAK PARÇA. */
+    @POST("assistant/quizzes/attempts/{attemptId}/finish")
+    suspend fun denemeyiBitir(
+        @Header("Authorization") bearer: String,
+        @Path("attemptId") attemptId: String,
+    ): QuizDenemeDto
+
+    @GET("assistant/quizzes/{id}/attempts")
+    suspend fun denemelerim(
+        @Header("Authorization") bearer: String,
+        @Path("id") id: String,
+    ): List<QuizDenemeDto>
 }

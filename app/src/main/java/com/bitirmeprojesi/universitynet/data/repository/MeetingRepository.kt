@@ -6,7 +6,13 @@ import com.bitirmeprojesi.universitynet.data.network.dto.JoinResponseDto
 import com.bitirmeprojesi.universitynet.data.network.dto.KickRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.CallCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingCreateRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.ElDto
+import com.bitirmeprojesi.universitynet.data.network.dto.PulseCreateRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.PulseDto
+import com.bitirmeprojesi.universitynet.data.network.dto.PulseVoteRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingDto
+import com.bitirmeprojesi.universitynet.data.network.dto.StudyRoomJoinDto
+import com.bitirmeprojesi.universitynet.data.network.dto.StudyRoomStatusDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingStatsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SummaryContentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SummaryDto
@@ -51,6 +57,15 @@ class MeetingRepository @Inject constructor(
 
     suspend fun getMeeting(id: String): Result<MeetingDto> = call { api.getMeeting(it, id) }
 
+    // ── Ders çalışma odası (Blok 8) ─────────────────────────────────────────
+    /** Katılım token'ı (oda yoksa sunucu açar — idempotent, "ilk giren açar"). */
+    suspend fun calismaOdasinaKatil(courseId: String): Result<StudyRoomJoinDto> =
+        call { api.calismaOdasinaKatil(it, courseId) }
+
+    /** "Şu an kim çalışıyor" — ders kartındaki rozet ve oda ekranındaki liste. */
+    suspend fun calismaOdasiDurumu(courseId: String): Result<StudyRoomStatusDto> =
+        call { api.calismaOdasiDurumu(it, courseId) }
+
     /** Katılım paketi: LiveKit adresi + token + ömür. Yetki her çağrıda yeniden bakılır. */
     suspend fun join(meetingId: String): Result<JoinResponseDto> = call { api.join(it, meetingId) }
 
@@ -86,6 +101,19 @@ class MeetingRepository @Inject constructor(
 
     /** Canlı ders altyapı sağlığı (yalnız admin) — webhook/transkript/özet DLQ'ları. */
     suspend fun adminStats(): Result<MeetingStatsDto> = call { api.adminStats(it) }
+
+    // ── Ders içi etkileşim (Blok 6) ──────────────────────────────────────
+    suspend fun elKaldir(meetingId: String): Result<Unit> = call { api.elKaldir(it, meetingId).unit() }
+    suspend fun elIndir(meetingId: String, userId: String? = null): Result<Unit> =
+        call { api.elIndir(it, meetingId, userId).unit() }
+    suspend fun kalkikEller(meetingId: String): Result<List<ElDto>> = call { api.kalkikEller(it, meetingId) }
+
+    suspend fun nabizAc(meetingId: String, soru: String, secenekler: List<String>): Result<PulseDto> =
+        call { api.nabizAc(it, meetingId, PulseCreateRequest(soru, secenekler)) }
+    suspend fun nabizlar(meetingId: String): Result<List<PulseDto>> = call { api.nabizlar(it, meetingId) }
+    suspend fun nabizOy(pulseId: String, secenek: Int): Result<PulseDto> =
+        call { api.nabizOy(it, pulseId, PulseVoteRequest(secenek)) }
+    suspend fun nabizKapat(pulseId: String): Result<PulseDto> = call { api.nabizKapat(it, pulseId) }
 
     private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {
         block(authRepository.freshBearer())

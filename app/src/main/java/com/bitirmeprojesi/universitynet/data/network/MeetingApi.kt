@@ -2,15 +2,22 @@ package com.bitirmeprojesi.universitynet.data.network
 
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRowDto
 import com.bitirmeprojesi.universitynet.data.network.dto.JoinResponseDto
+import com.bitirmeprojesi.universitynet.data.network.dto.StudyRoomJoinDto
+import com.bitirmeprojesi.universitynet.data.network.dto.StudyRoomStatusDto
 import com.bitirmeprojesi.universitynet.data.network.dto.KickRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.CallCreateRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.ElDto
+import com.bitirmeprojesi.universitynet.data.network.dto.PulseCreateRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.PulseDto
+import com.bitirmeprojesi.universitynet.data.network.dto.PulseVoteRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingStatsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SummaryDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SummaryUpdateRequest
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.PATCH
@@ -105,6 +112,23 @@ interface MeetingApi {
         @Path("id") id: String,
     ): JoinResponseDto
 
+    /**
+     * Ders çalışma odası (Blok 8) — kalıcı oda, `meetings` satırı YOK.
+     * Yetki her çağrıda yeniden ölçülüyor (canlı dersin `/join`'i ile aynı kural).
+     */
+    @POST("meeting/courses/{courseId}/study-room")
+    suspend fun calismaOdasinaKatil(
+        @Header("Authorization") bearer: String,
+        @Path("courseId") courseId: String,
+    ): StudyRoomJoinDto
+
+    /** "Şu an kim çalışıyor" — kaynak LiveKit'in katılımcı listesi, presence DEĞİL. */
+    @GET("meeting/courses/{courseId}/study-room")
+    suspend fun calismaOdasiDurumu(
+        @Header("Authorization") bearer: String,
+        @Path("courseId") courseId: String,
+    ): StudyRoomStatusDto
+
     @POST("meeting/meetings/{id}/end")
     suspend fun endMeeting(
         @Header("Authorization") bearer: String,
@@ -167,4 +191,40 @@ interface MeetingApi {
     // Canlı ders altyapısının sağlığı (Blok 3+): webhook · transkript · özet · kayıt.
     @GET("meeting/admin/stats")
     suspend fun adminStats(@Header("Authorization") bearer: String): MeetingStatsDto
+
+    // ── Ders içi etkileşim (Blok 6) ──────────────────────────────────────
+    @POST("meeting/meetings/{id}/hand")
+    suspend fun elKaldir(@Header("Authorization") bearer: String, @Path("id") meetingId: String): Response<Unit>
+
+    /** userId verilirse BAŞKASININ eli indirilir — sunucu bunu yalnız öğretmene izin veriyor. */
+    @DELETE("meeting/meetings/{id}/hand")
+    suspend fun elIndir(
+        @Header("Authorization") bearer: String,
+        @Path("id") meetingId: String,
+        @Query("user_id") userId: String? = null,
+    ): Response<Unit>
+
+    @GET("meeting/meetings/{id}/hands")
+    suspend fun kalkikEller(@Header("Authorization") bearer: String, @Path("id") meetingId: String): List<ElDto>
+
+    @POST("meeting/meetings/{id}/pulses")
+    suspend fun nabizAc(
+        @Header("Authorization") bearer: String,
+        @Path("id") meetingId: String,
+        @Body body: PulseCreateRequest,
+    ): PulseDto
+
+    @GET("meeting/meetings/{id}/pulses")
+    suspend fun nabizlar(@Header("Authorization") bearer: String, @Path("id") meetingId: String): List<PulseDto>
+
+    // Anket kendi id'siyle adreslenir (toplantının ALTI değil kardeş kaynak) → /meeting/pulses/...
+    @POST("meeting/pulses/{id}/vote")
+    suspend fun nabizOy(
+        @Header("Authorization") bearer: String,
+        @Path("id") pulseId: String,
+        @Body body: PulseVoteRequest,
+    ): PulseDto
+
+    @POST("meeting/pulses/{id}/close")
+    suspend fun nabizKapat(@Header("Authorization") bearer: String, @Path("id") pulseId: String): PulseDto
 }

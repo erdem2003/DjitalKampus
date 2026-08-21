@@ -11,6 +11,8 @@ import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentCreate
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentUpdate
 import com.bitirmeprojesi.universitynet.data.network.dto.AdminStudentDto
+import com.bitirmeprojesi.universitynet.data.network.dto.OrtakBoslukDto
+import com.bitirmeprojesi.universitynet.data.network.dto.OrtakBoslukRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.CourseRosterDto
 import com.bitirmeprojesi.universitynet.data.network.dto.DirectoryProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.EnrollmentCreate
@@ -197,6 +199,14 @@ interface AcademicApi {
         @Path("id") courseId: String,
         @Path("teacherId") teacherId: String,
     ): Response<Unit>
+
+    // Ortak boş saat (Blok 5): grup buluşması için kesişen boşluklar.
+    // Yanıt kimsenin ders programını taşımaz — yalnız aralıklar.
+    @POST("academic/schedule/ortak-bosluk")
+    suspend fun ortakBosluk(
+        @Header("Authorization") bearer: String,
+        @Body body: OrtakBoslukRequest,
+    ): OrtakBoslukDto
 
     // Admin panosu: TÜM öğrenci profilleri (numara dahil). /directory'ye konulamazdı —
     // orası girişli herkese açık, numara herkese açılırdı (KVKK).

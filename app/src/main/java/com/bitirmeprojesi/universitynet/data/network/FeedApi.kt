@@ -44,4 +44,8 @@ interface FeedApi {
         @Header("Authorization") bearer: String,
         @Path("id") id: String,
     ): Response<Unit>
+
+    // Süresi geçmiş içerikler — YALNIZ admin. Arşiv: akıştan düşmüş ama silinmemiş öğeler.
+    @GET("feed/items/expired")
+    suspend fun listExpired(@Header("Authorization") bearer: String): List<FeedItemDto>
 }

@@ -25,6 +25,9 @@ class FeedRepository @Inject constructor(
 
     suspend fun delete(itemId: String): Result<Unit> = call { api.delete(it, itemId).unit() }
 
+    /** Süresi geçmiş içerikler (yalnız admin) — akıştan düşmüş ama silinmemiş öğeler. */
+    suspend fun listExpired(): Result<List<FeedItemDto>> = call { api.listExpired(it) }
+
     private suspend fun <T> call(block: suspend (bearer: String) -> T): Result<T> = runCatching {
         block(authRepository.freshBearer())
     }

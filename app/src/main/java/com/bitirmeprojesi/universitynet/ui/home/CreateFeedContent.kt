@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -71,6 +72,12 @@ import java.time.ZoneId
  */
 @Composable
 fun CreateFeedContent(viewModel: HomeViewModel, onClose: () -> Unit) {
+    // ── İçerik ömrü (0005) ───────────────────────────────────────────────────
+    // İki AYRI karar: tarih "ne zaman akıştan düşsün", anahtar "düşünce tamamen silinsin mi".
+    // Silme geri alınamaz olduğu için varsayılan KAPALI; tarih yoksa anahtar da anlamsız.
+    var expiresIso by remember { mutableStateOf<String?>(null) }
+    var autoDelete by remember { mutableStateOf(false) }
+
     var type by remember { mutableStateOf("announcement") }
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
@@ -228,6 +235,30 @@ fun CreateFeedContent(viewModel: HomeViewModel, onClose: () -> Unit) {
                 }
             }
 
+            // ── Görünürlük süresi ────────────────────────────────────────────
+            Spacer(Modifier.height(16.dp))
+            Text("Görünürlük süresi", style = MaterialTheme.typography.labelMedium,
+                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Boş bırakırsan süresiz kalır. Tarih verirsen o andan sonra akıştan düşer " +
+                 "ama silinmez — yalnız admin arşivinde görünür.",
+                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            DateTimeField("Son gösterim tarihi (opsiyonel)", expiresIso) { expiresIso = it }
+            if (expiresIso != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Süresi bitince tamamen sil", color = MaterialTheme.colorScheme.onSurface)
+                        Text("Kayıt geri getirilemez — arşivde de kalmaz.",
+                             style = MaterialTheme.typography.labelSmall,
+                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = autoDelete, onCheckedChange = { autoDelete = it })
+                }
+                TextButton(onClick = { expiresIso = null; autoDelete = false }) {
+                    Text("Süreyi kaldır")
+                }
+            }
+
             viewModel.error?.let { msg ->
                 Spacer(Modifier.height(10.dp))
                 Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -248,6 +279,9 @@ fun CreateFeedContent(viewModel: HomeViewModel, onClose: () -> Unit) {
                         eventEnd = endIso.takeIf { type == "event" },
                         facultyId = facultyId,
                         departmentId = departmentId,
+                        expiresAt = expiresIso,
+                        // Tarih yoksa anahtar gönderilmez: sunucu bu birleşimi 422 ile reddediyor.
+                        autoDelete = autoDelete && expiresIso != null,
                     )
                     viewModel.create(req, onDone = onClose)
                 },

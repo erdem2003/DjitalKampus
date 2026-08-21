@@ -14,7 +14,13 @@ import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSettingsDto
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceSummaryDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MyAttendanceDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MyAttendanceSummaryDto
+import com.bitirmeprojesi.universitynet.data.network.dto.GradeSummaryDto
+import com.bitirmeprojesi.universitynet.data.network.dto.GradeUpdateRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.MyGradeSummaryDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MaterialCreateRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.ReviewCreateRequest
+import com.bitirmeprojesi.universitynet.data.network.dto.ReviewDurumDto
+import com.bitirmeprojesi.universitynet.data.network.dto.ReviewOzetDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MaterialDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SubmissionCreateRequest
 import com.bitirmeprojesi.universitynet.data.network.dto.SubmissionRowDto
@@ -60,6 +66,24 @@ interface CoursewareApi {
     @GET("courseware/assignments/{id}/submissions")
     suspend fun listSubmissions(@Header("Authorization") bearer: String, @Path("id") id: String): List<SubmissionRowDto>
 
+    // Not defteri (Blok 9) — not yazma yalnız dersin öğretmeni; öğrenci YALNIZ kendi
+    // kartını çekebiliyor (`/grades/my` uçunda kimlik parametresi HİÇ YOK).
+    @PUT("courseware/assignments/{assignmentId}/submissions/{studentId}/grade")
+    suspend fun notVer(
+        @Header("Authorization") bearer: String,
+        @Path("assignmentId") assignmentId: String,
+        @Path("studentId") studentId: String,
+        @Body body: GradeUpdateRequest,
+    ): SubmissionRowDto
+
+    @GET("courseware/courses/{courseId}/grades/summary")
+    suspend fun notOzeti(@Header("Authorization") bearer: String,
+                         @Path("courseId") courseId: String): GradeSummaryDto
+
+    @GET("courseware/courses/{courseId}/grades/my")
+    suspend fun kendiNotlarim(@Header("Authorization") bearer: String,
+                              @Path("courseId") courseId: String): MyGradeSummaryDto
+
     // QR Yoklama — öğretmen açar/yönetir, öğrenci tarar
     @GET("courseware/courses/{courseId}/attendance/sessions")
     suspend fun listAttendanceSessions(@Header("Authorization") bearer: String, @Path("courseId") courseId: String): List<AttendanceSessionDto>
@@ -97,4 +121,20 @@ interface CoursewareApi {
 
     @PUT("courseware/courses/{courseId}/attendance/settings")
     suspend fun setAttendanceLimit(@Header("Authorization") bearer: String, @Path("courseId") courseId: String, @Body body: AttendanceLimitRequest): AttendanceSettingsDto
+
+    // Anonim ders değerlendirme (Blok 7)
+    @POST("courseware/courses/{courseId}/reviews")
+    suspend fun degerlendir(
+        @Header("Authorization") bearer: String,
+        @Path("courseId") courseId: String,
+        @Body body: ReviewCreateRequest,
+    ): Response<Unit>
+
+    @GET("courseware/courses/{courseId}/reviews/me")
+    suspend fun degerlendirmeDurumu(@Header("Authorization") bearer: String,
+                                    @Path("courseId") courseId: String): ReviewDurumDto
+
+    @GET("courseware/courses/{courseId}/reviews/summary")
+    suspend fun degerlendirmeOzeti(@Header("Authorization") bearer: String,
+                                   @Path("courseId") courseId: String): ReviewOzetDto
 }

@@ -1,5 +1,6 @@
 package com.bitirmeprojesi.universitynet.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
@@ -30,6 +32,8 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -109,6 +113,11 @@ fun HomeScreen(
         AsistanScreen(onBack = { showAsistan = false })
         return
     }
+    // Süresi geçenler (admin): akıştan düşmüş ama silinmemiş içeriklerin tek görünür yeri.
+    if (viewModel.arsivAcik) {
+        SuresiGecenlerEkrani(viewModel)
+        return
+    }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize()) {
@@ -117,6 +126,8 @@ fun HomeScreen(
                 unread = notificationsVm.unread,
                 onBell = { showNotifs = true; notificationsVm.load() },
                 onAsistan = { showAsistan = true },
+                // Yalnız admin: süresi dolmuş içerik arşivi.
+                onArsiv = if (viewModel.canSeeArchive) ({ viewModel.openArchive() }) else null,
             )
 
             Box(Modifier.fillMaxSize()) {
@@ -164,6 +175,7 @@ private fun HomeHeader(
     unread: Int,
     onBell: () -> Unit,
     onAsistan: () -> Unit,
+    onArsiv: (() -> Unit)? = null,
 ) {
     Box(
         Modifier
@@ -180,6 +192,11 @@ private fun HomeHeader(
             }
             // Asistan: zilin solunda. Girişi burada tutmanın sebebi alt barın dolu olması
             // (bkz. AsistanScreen dosya başı) — kullanıcı her rolde Ana Sayfa'ya düşüyor.
+            if (onArsiv != null) {
+                IconButton(onClick = onArsiv) {
+                    Icon(Icons.Filled.History, contentDescription = "Süresi geçenler", tint = Color.White)
+                }
+            }
             IconButton(onClick = onAsistan) {
                 Icon(Icons.Filled.AutoAwesome, contentDescription = "Kampüs Asistanı", tint = Color.White)
             }
@@ -400,4 +417,79 @@ private fun roleTr(role: String): String = when (role) {
     "teacher" -> "Öğretmen"
     "admin" -> "Admin"
     else -> role
+}
+
+
+// ── Süresi geçenler (admin arşivi) ───────────────────────────────────────────
+/**
+ * Süresi dolmuş içerikler. Bu bir "çöp kutusu" DEĞİL: kayıt duruyor, yalnız akıştan düştü.
+ * `auto_delete` işaretli olanlar sunucudaki temizlik görevi çalışana kadar burada görünür
+ * ve "otomatik silinecek" etiketiyle işaretlenir — beklenmedik kayıp olmasın.
+ */
+@Composable
+private fun SuresiGecenlerEkrani(viewModel: HomeViewModel) {
+    BackHandler { viewModel.closeArchive() }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 10.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = viewModel::closeArchive) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Süresi geçenler", fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                     color = MaterialTheme.colorScheme.onBackground)
+                Text("Akıştan düştü, kayıt duruyor", style = MaterialTheme.typography.bodySmall,
+                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        when {
+            viewModel.arsivYukleniyor && viewModel.arsiv.isEmpty() ->
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+
+            viewModel.arsiv.isEmpty() ->
+                CenterText("Süresi geçmiş içerik yok.", MaterialTheme.colorScheme.onSurfaceVariant)
+
+            else -> LazyColumn(
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(viewModel.arsiv, key = { it.id }) { item ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surface).padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, fontWeight = FontWeight.SemiBold,
+                                 color = MaterialTheme.colorScheme.onSurface)
+                            Text(
+                                listOfNotNull(
+                                    turAdi(item.type),
+                                    item.expiresAt?.let { "bitti: " + it.take(16).replace('T', ' ') },
+                                    if (item.autoDelete) "otomatik silinecek" else null,
+                                ).joinToString(" · "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (item.autoDelete) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = { viewModel.deleteFromArchive(item.id) }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Kalıcı sil",
+                                 tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun turAdi(type: String): String = when (type) {
+    "announcement" -> "Duyuru"
+    "poll" -> "Anket"
+    "event" -> "Etkinlik"
+    else -> type
 }

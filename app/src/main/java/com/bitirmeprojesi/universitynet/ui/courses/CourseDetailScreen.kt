@@ -33,13 +33,18 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Grade
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.StarRate
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
@@ -50,6 +55,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -94,7 +100,13 @@ import java.time.ZoneId
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: CoursewareViewModel = hiltViewModel()) {
-    LaunchedEffect(course.id) { viewModel.start(course.id) }
+    LaunchedEffect(course.id) {
+        viewModel.start(course.id)
+        viewModel.degerlendirmeDurumunuYukle()
+        // Blok 9: hub kartındaki "Ortalaman: %85" rozeti için. Öğretmende bu çağrı
+        // yapılmıyor (kart sayı göstermiyor) — gereksiz istek atmıyoruz.
+        if (!viewModel.canManage) viewModel.notlariYukle()
+    }
     val context = LocalContext.current
     // null = hub (4 kart); "materials"/"assignments"/"attendance"/"schedule" = ilgili bölüm tam ekran.
     var section by remember { mutableStateOf<String?>(null) }
@@ -129,6 +141,17 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
     // içinde açılsaydı video alanı küçülür, geri tuşu çağrıyı yanlışlıkla kapatırdı.
     if (section == "live") {
         LiveLectureScreen(course = course, onBack = { section = null })
+        return
+    }
+
+    // Çalışma odası kendi tam ekranı (Blok 8): video alanı sekme çerçevesine sığmaz ve
+    // geri tuşu önce ODADAN çıkarmalı — CallScreen'in ayrı ekran olma gerekçesinin aynısı.
+    if (section == "study") {
+        CalismaOdasiScreen(
+            courseId = course.id,
+            dersAdi = "${course.code} · ${course.name}",
+            onGeri = { section = null; viewModel.calismaOdasiDurumunuYukle() },
+        )
         return
     }
 
@@ -203,6 +226,10 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
                             "assignments" -> "Ödevler"
                             "schedule" -> "Ders saatleri"
                             "live" -> "Canlı ders"
+                            "review" -> "Ders değerlendirme"
+                            "grades" -> if (viewModel.canManage) "Not defteri" else "Notlarım"
+                            "study" -> "Çalışma odası"
+                            "quiz" -> "Çalışma soruları"
                             else -> "${course.facultyName} · ${course.departmentName}"
                         },
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -227,6 +254,12 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
                         // "arsiv" bir BÖLÜM değil ayrı bir tam ekran (kendi kapsamı var),
                         // o yüzden `section`'a yazılmıyor.
                         if (it == "arsiv") dersArsiviAcik = true else section = it
+                    }
+                    section == "review" -> DegerlendirmeSection(viewModel)
+                    section == "quiz" -> QuizSection(course.id)
+                    section == "grades" -> {
+                        LaunchedEffect(section) { viewModel.notlariYukle() }
+                        NotDefteriSection(viewModel)
                     }
                     section == "materials" -> MaterialsTab(viewModel) { soruMateryali = it }
                     section == "schedule" -> CourseScheduleSection(course.id)
@@ -271,8 +304,8 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
             isWorking = viewModel.isWorking,
             attachName = assignmentAttachUri?.let { "Dosya seçildi" },
             onPickAttach = { assignmentAttachPicker.launch(arrayOf("*/*")) },
-            onConfirm = { title, desc, dueIso ->
-                viewModel.createAssignment(title, desc, dueIso, assignmentAttachUri)
+            onConfirm = { title, desc, dueIso, tavan, agirlik ->
+                viewModel.createAssignment(title, desc, dueIso, assignmentAttachUri, tavan, agirlik)
                 showCreateAssignment = false; assignmentAttachUri = null
             },
             onDismiss = { showCreateAssignment = false; assignmentAttachUri = null },
@@ -299,13 +332,49 @@ private fun CourseHub(viewModel: CoursewareViewModel, slotCount: Int, onOpen: (S
         HubCard(Icons.Filled.Description, "Materyaller", "${viewModel.materials.size} materyal", Color(0xFF3949AB)) { onOpen("materials") }
         HubCard(Icons.Filled.Assignment, "Ödevler", "${viewModel.assignments.size} ödev", Color(0xFF00897B)) { onOpen("assignments") }
         HubCard(Icons.Filled.QrCode2, "Yoklama", viewModel.attendanceSummary ?: "Yoklama", Color(0xFFE65100)) { onOpen("attendance") }
+        // Blok 8 — kalıcı çalışma odası. Rozet LiveKit'in katılımcı listesinden geliyor
+        // (presence DEĞİL: "uygulaması açık" ile "şu an odada oturuyor" farklı şeyler).
+        HubCard(
+            Icons.Filled.Groups, "Çalışma odası",
+            when (val n = viewModel.calisanSayisi) {
+                null -> "Birlikte çalış · kayıt yok"
+                0 -> "Şu an boş · ilk giren sen ol"
+                else -> "$n kişi çalışıyor"
+            },
+            Color(0xFF00838F),
+        ) { onOpen("study") }
+        // Blok 9 — not defteri. Öğrencide ORTALAMA, öğretmende "kaç ödev okundu" değil
+        // ders ortalaması gösterilmiyor: sınıf ortalaması tek bir sayıya indirgenince
+        // öğretmen için yanıltıcı oluyor (bir kişi 0 alınca tablo yalan söylüyor).
+        HubCard(
+            Icons.Filled.Grade, "Not defteri",
+            if (viewModel.canManage) "Ödev notları · ortalamalar"
+            else viewModel.kendiNotlarim?.ortalama?.let { "Ortalaman: %${fmtNot(it)}" }
+                ?: "Notlarını gör",
+            Color(0xFF00695C),
+        ) { onOpen("grades") }
         // F28 — ders arşivi: materyaller + hocanın onayladığı canlı ders kayıtları.
         // "Kaçırdığın dersi sor" ifadesi bilinçli: özelliğin ne işe yaradığını
         // "arşiv" kelimesinden çok daha iyi anlatıyor.
+        // Blok 10 — materyalden çalışma sorusu. Öğretmende onay kapısı, öğrencide çözme.
+        HubCard(
+            Icons.Filled.Quiz, "Çalışma soruları",
+            if (viewModel.canManage) "Materyalden hazırlat · onayla" else "Kendini sına",
+            Color(0xFF5E35B1),
+        ) { onOpen("quiz") }
         HubCard(
             Icons.Filled.AutoAwesome, "Ders arşivi",
             "Kaçırdığın dersi sor", Color(0xFF8E24AA),
         ) { onOpen("arsiv") }
+        // Blok 7 — anonim değerlendirme. Öğrencide "değerlendirdim mi", öğretmende
+        // katılım sayısı; eşik altındaysa sonuç GÖSTERİLMEZ (bkz. DegerlendirmeSection).
+        HubCard(
+            Icons.Filled.StarRate, "Ders değerlendirme",
+            if (viewModel.canManage) {
+                viewModel.degerlendirmeOzeti?.let { "${it.adet} değerlendirme" } ?: "Sonuçları gör"
+            } else if (viewModel.degerlendirdim) "Değerlendirdin ✓" else "Anonim, 1 dakika",
+            Color(0xFFF9A825),
+        ) { onOpen("review") }
     }
 }
 
@@ -467,7 +536,10 @@ private fun AssignmentCard(
             OutlinedButton(onClick = { viewModel.openSubmissions(a) }, shape = RoundedCornerShape(10.dp)) {
                 Icon(Icons.Filled.Groups, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(6.dp))
-                Text("Teslimler (${a.submissionCount}/${a.studentCount})")
+                // Blok 9: ikinci sayi "kac tanesini notlandirdim". Ogretmenin ekraninda
+                // asil takip edilen sey teslim degil, OKUNMAMIS teslim.
+                Text("Teslimler (${a.submissionCount}/${a.studentCount})" +
+                     if (a.submissionCount > 0) " · ${a.gradedCount} notlandi" else "")
             }
         } else {
             // Öğrenci: mevcut teslim durumu (varsa)
@@ -477,6 +549,23 @@ private fun AssignmentCard(
                     Spacer(Modifier.size(6.dp))
                     Text(if (a.myIsLate == true) "Geç teslim edildi" else "Teslim edildi", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                     FileActions(a.myMediaId, viewModel)
+                }
+                // Blok 9 — kendi notum. Ayri ekrana gitmeden burada gorunuyor:
+                // ogrencinin odev kartinda sordugu ilk soru "kac aldim".
+                if (a.myGrade != null) {
+                    Text(
+                        "Notun: ${fmtNot(a.myGrade)}/${fmtNot(a.maxPoints)}" +
+                            (a.myFeedback?.let { " · $it" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else if (a.myMediaId != null) {
+                    Text(
+                        "Henuz notlandirilmadi",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -550,11 +639,15 @@ private fun MaterialCreateDialog(isWorking: Boolean, onConfirm: (String, String?
 @Composable
 private fun AssignmentCreateDialog(
     isWorking: Boolean, attachName: String?, onPickAttach: () -> Unit,
-    onConfirm: (String, String?, String) -> Unit, onDismiss: () -> Unit,
+    onConfirm: (String, String?, String, Double, Double) -> Unit, onDismiss: () -> Unit,
 ) {
     var title by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
     var dueIso by remember { mutableStateOf<String?>(null) }
+    // Blok 9: ikisi de varsayilanli — bos birakilirsa 100 puan / agirlik 1, yani eski
+    // davranis. Sunucu da ayni varsayilani kullaniyor.
+    var tavan by remember { mutableStateOf("100") }
+    var agirlik by remember { mutableStateOf("1") }
     AlertDialog(
         onDismissRequest = { if (!isWorking) onDismiss() },
         title = { Text("Ödev aç") },
@@ -566,6 +659,24 @@ private fun AssignmentCreateDialog(
                 Spacer(Modifier.height(8.dp))
                 DueDatePicker(dueIso) { dueIso = it }
                 Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = tavan, onValueChange = { tavan = it },
+                        label = { Text("Puan tavani") }, singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = agirlik, onValueChange = { agirlik = it },
+                        label = { Text("Agirlik") }, singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Text(
+                    "Agirlik ders ortalamasinda kullanilir (0 = ortalamaya katma).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = onPickAttach, shape = RoundedCornerShape(10.dp)) {
                     Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(6.dp))
@@ -574,7 +685,13 @@ private fun AssignmentCreateDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = title.isNotBlank() && dueIso != null && !isWorking, onClick = { onConfirm(title, desc.ifBlank { null }, dueIso!!) }) {
+            val tavanSayi = tavan.replace(',', '.').toDoubleOrNull()
+            val agirlikSayi = agirlik.replace(',', '.').toDoubleOrNull()
+            TextButton(
+                enabled = title.isNotBlank() && dueIso != null && !isWorking &&
+                    tavanSayi != null && tavanSayi > 0 && agirlikSayi != null && agirlikSayi >= 0,
+                onClick = { onConfirm(title, desc.ifBlank { null }, dueIso!!, tavanSayi!!, agirlikSayi!!) },
+            ) {
                 if (isWorking) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp)) else Text("Aç")
             }
         },
@@ -584,6 +701,24 @@ private fun AssignmentCreateDialog(
 
 @Composable
 private fun SubmissionsDialog(viewModel: CoursewareViewModel, asg: AssignmentDto, onDismiss: () -> Unit) {
+    // Blok 9: not girisi BURADA — ogretmen zaten dosyayi burada aciyor. Ayri bir
+    // "notlandirma ekrani" acsaydik ayni listeyi ikinci kez gezmek gerekirdi.
+    var notVerilecek by remember { mutableStateOf<SubmissionRowDto?>(null) }
+
+    notVerilecek?.let { satir ->
+        NotVerDialog(
+            ogrenciAdi = viewModel.nameFor(satir.studentId),
+            mevcut = satir,
+            maxPoints = asg.maxPoints,
+            isWorking = viewModel.isWorking,
+            onConfirm = { puan, geri ->
+                viewModel.notVer(asg.id, satir.studentId, puan, geri)
+                notVerilecek = null
+            },
+            onDismiss = { notVerilecek = null },
+        )
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Teslimler · ${asg.title}") },
@@ -593,17 +728,33 @@ private fun SubmissionsDialog(viewModel: CoursewareViewModel, asg: AssignmentDto
             } else if (viewModel.submissions.isEmpty()) {
                 Text("Bu derste öğrenci yok.")
             } else {
-                LazyColumn(Modifier.height(320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(viewModel.submissions, key = { it.studentId }) { s -> SubmissionRow(s, viewModel) }
+                Column {
+                    viewModel.notMesaji?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall,
+                             color = MaterialTheme.colorScheme.primary,
+                             modifier = Modifier.padding(bottom = 6.dp))
+                    }
+                    Text(
+                        "${asg.gradedCount}/${asg.submissionCount} teslim notlandi · tavan ${fmtNot(asg.maxPoints)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                    LazyColumn(Modifier.height(320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(viewModel.submissions, key = { it.studentId }) { s ->
+                            SubmissionRow(s, asg, viewModel, onNotVer = { notVerilecek = s })
+                        }
+                    }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Kapat") } },
+        confirmButton = { TextButton(onClick = { viewModel.notMesajiniTemizle(); onDismiss() }) { Text("Kapat") } },
     )
 }
 
 @Composable
-private fun SubmissionRow(s: SubmissionRowDto, viewModel: CoursewareViewModel) {
+private fun SubmissionRow(s: SubmissionRowDto, asg: AssignmentDto,
+                          viewModel: CoursewareViewModel, onNotVer: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(viewModel.nameFor(s.studentId), fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
@@ -617,7 +768,14 @@ private fun SubmissionRow(s: SubmissionRowDto, viewModel: CoursewareViewModel) {
                 color = if (s.mediaId == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (s.mediaId != null) FileActions(s.mediaId, viewModel)
+        // Not rozeti + giris. Teslim etmeyene not verilemiyor (sunucu 404 doner) →
+        // dugme de gosterilmiyor: kullaniciyi calismayacak bir yola sokmuyoruz.
+        if (s.mediaId != null) {
+            TextButton(onClick = onNotVer) {
+                Text(s.grade?.let { "${fmtNot(it)}/${fmtNot(asg.maxPoints)}" } ?: "Not ver")
+            }
+            FileActions(s.mediaId, viewModel)
+        }
     }
 }
 
@@ -683,4 +841,365 @@ private fun prettyDate(iso: String): String {
     val d = iso.substring(8, 10).trimStart('0')
     val m = iso.substring(5, 7).toIntOrNull()?.let { TR_MONTHS.getOrNull(it - 1) } ?: ""
     return "$d $m ${iso.substring(11, 16)}"
+}
+
+
+// ── Anonim ders değerlendirme (Blok 7) ───────────────────────────────────────
+/**
+ * Öğrenci: üç ayrı puan + opsiyonel yorum, ders başına BİR kez (düzenleme yok — sonuç
+ * görüldükten sonra puan değiştirilebilseydi baskı kapısı açılırdı).
+ * Öğretmen: toplu sonuç; katılım eşiğin altındaysa ortalamalar ve yorumlar GİZLİ.
+ *
+ * Kimlik hiçbir yerde yok: sunucu yalnız HMAC anahtarı tutuyor, bu ekran da kendi
+ * cevabını geri okuyamıyor (okuyabilseydi sunucu kimin ne yazdığını biliyor demekti).
+ */
+@Composable
+private fun DegerlendirmeSection(viewModel: CoursewareViewModel) {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        viewModel.degerlendirmeMesaji?.let { mesaj ->
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Text(mesaj, Modifier.padding(12.dp),
+                     color = MaterialTheme.colorScheme.onSecondaryContainer,
+                     style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
+        if (viewModel.canManage) {
+            val ozet = viewModel.degerlendirmeOzeti
+            when {
+                ozet == null ->
+                    Text("Sonuç yüklenemedi.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                !ozet.yeterli -> {
+                    // Eşik anonimliğin ikinci yarısı: küçük küme kimliği ifşa eder.
+                    Text("${ozet.adet} değerlendirme var.", fontWeight = FontWeight.SemiBold,
+                         color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Sonuçlar en az ${ozet.esik} değerlendirme toplandığında görünür. " +
+                         "Az sayıda cevapta kimin ne yazdığı tahmin edilebilir olurdu.",
+                         style = MaterialTheme.typography.bodySmall,
+                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+
+                else -> {
+                    Text("${ozet.adet} değerlendirme", fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                         color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.height(12.dp))
+                    PuanSatiri("Anlatım", ozet.ogretim)
+                    PuanSatiri("İçerik", ozet.icerik)
+                    PuanSatiri("Ulaşılabilirlik", ozet.iletisim)
+                    if (ozet.yorumlar.isNotEmpty()) {
+                        Spacer(Modifier.height(16.dp))
+                        Text("Yorumlar", fontWeight = FontWeight.SemiBold,
+                             color = MaterialTheme.colorScheme.onSurface)
+                        Text("Karışık sırada gösteriliyor — sıra da bir ipucu olurdu.",
+                             style = MaterialTheme.typography.labelSmall,
+                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(6.dp))
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(ozet.yorumlar) { y ->
+                                Text(y, Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(12.dp),
+                                     style = MaterialTheme.typography.bodySmall,
+                                     color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                }
+            }
+            return@Column
+        }
+
+        // ── Öğrenci tarafı ───────────────────────────────────────────────────
+        if (viewModel.degerlendirdim) {
+            Text("Bu dersi değerlendirdin ✓", fontWeight = FontWeight.SemiBold,
+                 color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(6.dp))
+            // Kendi cevabını gösteremiyoruz: sunucu kimin ne yazdığını BİLMİYOR.
+            Text("Cevabın anonim kaydedildi; kim olduğun saklanmadığı için içeriği geri " +
+                 "gösteremiyoruz. Öğretmen yalnız sınıf ortalamasını görüyor.",
+                 style = MaterialTheme.typography.bodySmall,
+                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@Column
+        }
+
+        var ogretim by remember { mutableStateOf(0) }
+        var icerik by remember { mutableStateOf(0) }
+        var iletisim by remember { mutableStateOf(0) }
+        var yorum by remember { mutableStateOf("") }
+
+        Text("Bu değerlendirme anonimdir: kim olduğun kaydedilmiyor, öğretmen yalnız " +
+             "sınıfın ortalamasını görüyor.",
+             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(14.dp))
+        YildizSatiri("Anlatım", ogretim) { ogretim = it }
+        YildizSatiri("İçerik", icerik) { icerik = it }
+        YildizSatiri("Ulaşılabilirlik", iletisim) { iletisim = it }
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = yorum, onValueChange = { if (it.length <= 1000) yorum = it },
+            label = { Text("Yorum (opsiyonel)") },
+            modifier = Modifier.fillMaxWidth(), minLines = 3,
+        )
+        Spacer(Modifier.height(14.dp))
+        Button(
+            onClick = { viewModel.degerlendir(ogretim, icerik, iletisim, yorum) },
+            enabled = ogretim > 0 && icerik > 0 && iletisim > 0 && !viewModel.degerlendirmeYukleniyor,
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(14.dp),
+        ) { Text("Gönder") }
+        Spacer(Modifier.height(8.dp))
+        Text("Gönderdikten sonra değiştirilemez.", style = MaterialTheme.typography.labelSmall,
+             color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun YildizSatiri(etiket: String, deger: Int, onSec: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(etiket, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
+        (1..5).forEach { i ->
+            IconButton(onClick = { onSec(i) }, modifier = Modifier.size(34.dp)) {
+                Icon(
+                    if (i <= deger) Icons.Filled.Star else Icons.Filled.StarBorder,
+                    contentDescription = "$i",
+                    tint = if (i <= deger) Color(0xFFF9A825) else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PuanSatiri(etiket: String, puan: Double?) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(etiket, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
+        Text(puan?.let { "%.1f / 5".format(it) } ?: "—", fontWeight = FontWeight.SemiBold,
+             color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+// ══ Not defteri (Blok 9) ═════════════════════════════════════════════════════
+// İKİ AYRI EKRAN, tek bölüm: öğretmen sınıf tablosunu, öğrenci KENDİ kartını görür.
+// Ayrım sunucuda da var (iki ayrı uç) — burada yalnız hangisinin çizileceği seçiliyor.
+@Composable
+private fun NotDefteriSection(viewModel: CoursewareViewModel) {
+    if (viewModel.notYukleniyor && viewModel.notOzeti == null && viewModel.kendiNotlarim == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+    if (viewModel.canManage) OgretmenNotTablosu(viewModel) else OgrenciNotKarti(viewModel)
+}
+
+@Composable
+private fun OgretmenNotTablosu(viewModel: CoursewareViewModel) {
+    val ozet = viewModel.notOzeti
+    if (ozet == null || ozet.satirlar.isEmpty()) {
+        EmptyHint(Icons.Filled.Grade, "Bu derste ogrenci yok.")
+        return
+    }
+    LazyColumn(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            // Agirlik toplami kartta duruyor: agirlikli ortalamanin sessiz tuzagi burada.
+            // Agirliklar 1+1+8 ise son odev notun %80'i olur ve bunu ancak toplami gorunce
+            // fark edersin.
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Text(
+                        "${ozet.satirlar.size} ogrenci · ${ozet.odevSayisi} odev",
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        "Toplam agirlik: ${fmtNot(ozet.agirlikToplami)} · en dusuk ortalama ustte",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        items(ozet.satirlar, key = { it.studentId }) { satir ->
+            Column(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            viewModel.nameFor(satir.studentId),
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            buildString {
+                                append("${satir.notlandirilan}/${satir.odevSayisi} notlandi")
+                                if (satir.notlandirilmamis > 0) append(" · ${satir.notlandirilmamis} bekliyor")
+                                if (satir.teslimEtmedi > 0) append(" · ${satir.teslimEtmedi} vermedi")
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    // Ortalamasi olmayan ogrenci "0" DEGIL "—": ikisi bambaska seyler.
+                    Text(
+                        satir.ortalama?.let { "%${fmtNot(it)}" } ?: "—",
+                        fontWeight = FontWeight.Bold,
+                        color = when {
+                            satir.ortalama == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                            satir.ortalama < 50 -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.primary
+                        },
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { ((satir.ortalama ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                )
+            }
+        }
+        item {
+            Text(
+                "Not girisi odevin \"Teslimler\" listesinden yapilir.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OgrenciNotKarti(viewModel: CoursewareViewModel) {
+    val kart = viewModel.kendiNotlarim
+    if (kart == null || kart.odevler.isEmpty()) {
+        EmptyHint(Icons.Filled.Grade, "Bu derste henuz odev yok.")
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        kart.ortalama?.let { "Ortalaman: %${fmtNot(it)}" } ?: "Henuz notun yok",
+                        fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    // Sayilmayanlari ACIKCA yaziyoruz: okunmamis odev ortalamayi dusurmuyor,
+                    // ogrenci "neden bu kadar" diye sormadan cevabi gorsun.
+                    Text(
+                        buildString {
+                            append("${kart.notlandirilan} odev notlandi")
+                            if (kart.bekleyen > 0) append(" · ${kart.bekleyen} okunmayi bekliyor")
+                            if (kart.teslimEtmedi > 0) append(" · ${kart.teslimEtmedi} teslim edilmedi")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+        }
+        items(kart.odevler, key = { it.assignmentId }) { o ->
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(o.title, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            when {
+                                o.grade != null -> "Tavan ${fmtNot(o.maxPoints)} · agirlik ${fmtNot(o.weight)}"
+                                o.teslimEtti -> "Teslim edildi · henuz okunmadi"
+                                else -> "Teslim edilmedi"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        o.feedback?.let {
+                            Text(
+                                "Geri bildirim: $it",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Text(
+                        o.grade?.let { "${fmtNot(it)}/${fmtNot(o.maxPoints)}" } ?: "—",
+                        fontWeight = FontWeight.Bold,
+                        color = if (o.grade == null) MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 85.0 -> "85", 87.5 -> "87,5" (gereksiz ".0" gosterilmiyor). */
+private fun fmtNot(v: Double): String =
+    if (v == v.toLong().toDouble()) v.toLong().toString()
+    else String.format(java.util.Locale("tr"), "%.1f", v)
+
+/** Not girisi. Ust sinir ODEVIN `max_points` alani — sunucu da ayni siniri uyguluyor. */
+@Composable
+private fun NotVerDialog(
+    ogrenciAdi: String,
+    mevcut: SubmissionRowDto,
+    maxPoints: Double,
+    isWorking: Boolean,
+    onConfirm: (Double, String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var puan by remember { mutableStateOf(mevcut.grade?.let { fmtNot(it) } ?: "") }
+    var geri by remember { mutableStateOf(mevcut.feedback.orEmpty()) }
+    // Virgul de kabul ediliyor: Turkce klavyede ondalik ayraci virgul.
+    val sayi = puan.replace(',', '.').toDoubleOrNull()
+    val gecerli = sayi != null && sayi >= 0 && sayi <= maxPoints
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Not ver · $ogrenciAdi") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = puan, onValueChange = { puan = it },
+                    label = { Text("Puan (0 - ${fmtNot(maxPoints)})") },
+                    singleLine = true,
+                    isError = puan.isNotBlank() && !gecerli,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = geri, onValueChange = { geri = it },
+                    label = { Text("Geri bildirim (opsiyonel)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (mevcut.grade != null) {
+                    Text(
+                        "Bu teslime daha once not verildi; kaydetmek notu DEGISTIRIR ve " +
+                            "degisiklik kayda gecer.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = gecerli && !isWorking,
+                onClick = { onConfirm(sayi!!, geri.ifBlank { null }) },
+            ) { Text("Kaydet") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
+    )
 }

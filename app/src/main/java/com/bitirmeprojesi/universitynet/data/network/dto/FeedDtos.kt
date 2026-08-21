@@ -23,6 +23,10 @@ data class FeedItemDto(
     @SerializedName("media_id") val mediaId: String? = null,
     @SerializedName("poll_options") val pollOptions: List<PollOptionDto>? = null,
     @SerializedName("my_vote_option_id") val myVoteOptionId: String? = null,
+    // İçerik ömrü: null = süresiz. Süresi geçen öğe normal akıştan DÜŞER (sunucu süzer);
+    // burada görünmesinin tek yolu admin arşiv listesidir.
+    @SerializedName("expires_at") val expiresAt: String? = null,
+    @SerializedName("auto_delete") val autoDelete: Boolean = false,
     @SerializedName("created_at") val createdAt: String,
 )
 
@@ -46,6 +50,10 @@ data class CreateFeedItemRequest(
     @SerializedName("event_start") val eventStart: String? = null,
     @SerializedName("event_end") val eventEnd: String? = null,
     @SerializedName("media_id") val mediaId: String? = null,
+    // Son gösterim tarihi (ISO) + "süresi bitince tamamen sil". İkincisi tek başına
+    // gönderilemez — sunucu 422 döner (neye göre silineceği belirsiz olurdu).
+    @SerializedName("expires_at") val expiresAt: String? = null,
+    @SerializedName("auto_delete") val autoDelete: Boolean = false,
 )
 
 // POST /feed/items/{id}/vote

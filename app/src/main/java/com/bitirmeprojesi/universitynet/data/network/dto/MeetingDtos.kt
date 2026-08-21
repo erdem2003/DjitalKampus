@@ -265,3 +265,66 @@ data class CallEndedDto(
     val reason: String? = null,
     @SerializedName("ended_by") val endedBy: String? = null,
 )
+
+// ── Ders içi etkileşim (Blok 6) ─────────────────────────────────────────────
+// El kaldırma: "söz istiyorum" — kalabalık derste mikrofon açmanın yerine geçiyor.
+data class ElDto(
+    @SerializedName("user_id") val userId: String = "",
+    @SerializedName("raised_at") val raisedAt: String = "",
+)
+
+data class PulseCreateRequest(
+    val question: String,
+    val options: List<String>,
+)
+
+data class PulseVoteRequest(
+    @SerializedName("option_index") val optionIndex: Int,
+)
+
+/** Nabız anketi + sonucu. `sayimlar` seçenek indeksi → oy sayısı; KİM ne oy verdi YOK. */
+data class PulseDto(
+    val id: String = "",
+    @SerializedName("meeting_id") val meetingId: String = "",
+    val question: String = "",
+    val options: List<String> = emptyList(),
+    val status: String = "open",
+    @SerializedName("created_by") val createdBy: String = "",
+    @SerializedName("created_at") val createdAt: String = "",
+    @SerializedName("closed_at") val closedAt: String? = null,
+    // Gson JSON nesne anahtarlarını String yapar (sunucu int gönderse de) → Map<String,Int>.
+    val sayimlar: Map<String, Int> = emptyMap(),
+    @SerializedName("benim_oyum") val benimOyum: Int? = null,
+    val toplam: Int = 0,
+)
+
+/** Canlı el olayı (rt:user zarfı) — realtime-gateway değişmeden yeni `type` ile geldi. */
+data class ElOlayiDto(
+    @SerializedName("meeting_id") val meetingId: String = "",
+    @SerializedName("user_id") val userId: String = "",
+)
+
+// ── Ders çalışma odası (Blok 8) ──────────────────────────────────────────────
+// Canlı dersten farkı: SATIRI YOK. Oda dersin kendisinden türüyor (`std_<course_id>`),
+// kalıcı ve kayıtsız. Bu yüzden yanıtta `meeting_id` de yok.
+data class StudyRoomJoinDto(
+    @SerializedName("course_id") val courseId: String,
+    @SerializedName("room_name") val roomName: String,
+    val url: String,
+    val token: String,
+    @SerializedName("expires_in") val expiresIn: Int,
+    @SerializedName("can_publish_video") val canPublishVideo: Boolean = true,
+    @SerializedName("can_manage_room") val canManageRoom: Boolean = false,
+)
+
+data class StudyParticipantDto(
+    @SerializedName("user_id") val userId: String,
+    @SerializedName("joined_at") val joinedAt: String? = null,
+)
+
+data class StudyRoomStatusDto(
+    @SerializedName("course_id") val courseId: String,
+    @SerializedName("room_name") val roomName: String,
+    val sayi: Int = 0,
+    val katilimcilar: List<StudyParticipantDto> = emptyList(),
+)

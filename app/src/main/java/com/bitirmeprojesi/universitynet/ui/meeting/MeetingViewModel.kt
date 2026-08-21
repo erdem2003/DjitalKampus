@@ -9,6 +9,8 @@ import com.bitirmeprojesi.universitynet.data.meeting.GelenArama
 import com.bitirmeprojesi.universitynet.data.meeting.GelenAramaMerkezi
 import com.bitirmeprojesi.universitynet.data.meeting.KabulIstegi
 import com.bitirmeprojesi.universitynet.data.network.dto.AttendanceRowDto
+import com.bitirmeprojesi.universitynet.data.network.dto.ElDto
+import com.bitirmeprojesi.universitynet.data.network.dto.PulseDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MeetingDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SummaryContentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SummaryDto
@@ -103,6 +105,11 @@ class MeetingViewModel @Inject constructor(
      * `CourseScheduleViewModel`) `val` kalabilir: onlar ekran açılınca kuruluyor.
      */
     val role: String get() = auth.currentRole().orEmpty()
+
+    /** Kendi kullanıcı id'm — "benim elim kalkık mı" ve kendi oyumu ayırt etmek için.
+     *  `role` ile aynı gerekçe: Activity kapsamlı VM'de `get()` olmak zorunda (giriş
+     *  öncesi dondurulursa boş kalırdı). */
+    private val myUserId: String get() = auth.currentUserId().orEmpty()
     val canManage: Boolean get() = role == "teacher" || role == "admin"
 
     init {
@@ -536,6 +543,115 @@ class MeetingViewModel @Inject constructor(
      * "hâlâ ben miyim" diye bakıyor.
      */
     private var nesil = 0
+
+    // ══ Blok 6: ders içi etkileşim (el kaldırma + nabız anketi) ══════════════
+    //
+    // Durum SUNUCUDA (meeting_hands / meeting_pulses); burası yalnız aynası. Canlı
+    // güncelleme `rt:user:<id>` zarfından geliyor — realtime-gateway'e dokunulmadı.
+    var elimKalkik by mutableStateOf(false); private set
+    var kalkikEller by mutableStateOf<List<ElDto>>(emptyList()); private set
+    var aktifNabiz by mutableStateOf<PulseDto?>(null); private set
+    var nabizAcikPanel by mutableStateOf(false); private set
+    private var dersIciIzleme: Job? = null
+
+    /** Canlı ders ekranı açılınca: mevcut durumu çek + canlı olayları dinlemeye başla. */
+    fun dersIciBasla(meetingId: String) {
+        dersIciTazele(meetingId)
+        dersIciIzleme?.cancel()
+        dersIciIzleme = viewModelScope.launch {
+            launch {
+                socket.handRaised.collect { olay ->
+                    if (olay.meetingId != meetingId) return@collect
+                    if (olay.userId == myUserId) elimKalkik = true
+                    // Listeyi sunucudan tazelemek yerine yerel eklemek sırayı bozardı
+                    // (raised_at sunucuda üretiliyor) → tek çağrıyla taze liste al.
+                    dersIciTazele(meetingId, yalnizEller = true)
+                }
+            }
+            launch {
+                socket.handLowered.collect { olay ->
+                    if (olay.meetingId != meetingId) return@collect
+                    if (olay.userId == myUserId) elimKalkik = false
+                    kalkikEller = kalkikEller.filterNot { it.userId == olay.userId }
+                }
+            }
+            launch {
+                socket.pulse.collect { p ->
+                    if (p.meetingId != meetingId) return@collect
+                    // Kapanan anket ekrandan kalkar; açık/güncel olan yerine geçer.
+                    aktifNabiz = if (p.status == "open") p else null
+                }
+            }
+        }
+    }
+
+    fun dersIciBitir() {
+        dersIciIzleme?.cancel(); dersIciIzleme = null
+        elimKalkik = false; kalkikEller = emptyList(); aktifNabiz = null
+    }
+
+    private fun dersIciTazele(meetingId: String, yalnizEller: Boolean = false) {
+        viewModelScope.launch {
+            repo.kalkikEller(meetingId).onSuccess { liste ->
+                kalkikEller = liste
+                elimKalkik = liste.any { it.userId == myUserId }
+            }
+            if (yalnizEller) return@launch
+            repo.nabizlar(meetingId).onSuccess { liste ->
+                aktifNabiz = liste.firstOrNull { it.status == "open" }
+            }
+        }
+    }
+
+    /** El kaldır/indir — aynı düğme (WhatsApp'ta olduğu gibi durum değiştiren tek buton). */
+    fun eliDegistir(meetingId: String) {
+        viewModelScope.launch {
+            val sonuc = if (elimKalkik) repo.elIndir(meetingId) else repo.elKaldir(meetingId)
+            sonuc.onSuccess { elimKalkik = !elimKalkik }
+                 .onFailure { error = hataMetni(it) }
+        }
+    }
+
+    /** Öğretmen söz verdi → o kişinin elini indir. */
+    fun eliIndir(meetingId: String, userId: String) {
+        viewModelScope.launch {
+            repo.elIndir(meetingId, userId)
+                .onSuccess { kalkikEller = kalkikEller.filterNot { it.userId == userId } }
+                .onFailure { error = hataMetni(it) }
+        }
+    }
+
+    fun nabizPaneliniAc() { nabizAcikPanel = true }
+    fun nabizPaneliniKapat() { nabizAcikPanel = false }
+
+    fun nabizAc(meetingId: String, soru: String, secenekler: List<String>) {
+        viewModelScope.launch {
+            repo.nabizAc(meetingId, soru.trim(), secenekler.map { it.trim() }.filter { it.isNotEmpty() })
+                .onSuccess { aktifNabiz = it; nabizAcikPanel = false }
+                .onFailure { error = hataMetni(it) }
+        }
+    }
+
+    fun nabizOyVer(secenek: Int) {
+        val p = aktifNabiz ?: return
+        viewModelScope.launch {
+            repo.nabizOy(p.id, secenek)
+                .onSuccess { aktifNabiz = it }
+                .onFailure { error = hataMetni(it) }
+        }
+    }
+
+    fun nabizKapat() {
+        val p = aktifNabiz ?: return
+        viewModelScope.launch {
+            repo.nabizKapat(p.id)
+                .onSuccess { aktifNabiz = null }
+                .onFailure { error = hataMetni(it) }
+        }
+    }
+
+    /** Kalkık el sahibinin adı (rehberden; ad meeting-service'te yok — bounded context). */
+    fun elAdi(userId: String): String = adlar[userId] ?: "Öğrenci ${userId.take(6)}"
 
     fun katil(meeting: MeetingDto) {
         if (baglaniyor || baglandi) return
