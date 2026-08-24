@@ -9,11 +9,7 @@ import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.SpaceDashboard
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -24,10 +20,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.bitirmeprojesi.universitynet.ui.common.FloatingNavBar
+import com.bitirmeprojesi.universitynet.ui.common.NavItem
 import com.bitirmeprojesi.universitynet.ui.home.HomeScreen
-import com.bitirmeprojesi.universitynet.ui.home.admin.dersler.DerslerScreen
-import com.bitirmeprojesi.universitynet.ui.home.admin.kullanicilar.KullanicilarScreen
-import com.bitirmeprojesi.universitynet.ui.home.admin.sistem.SistemScreen
+import com.bitirmeprojesi.universitynet.ui.home.admin.dersler.CoursesScreen
+import com.bitirmeprojesi.universitynet.ui.home.admin.kullanicilar.UsersScreen
+import com.bitirmeprojesi.universitynet.ui.home.admin.sistem.SystemScreen
 import com.bitirmeprojesi.universitynet.ui.home.admin.yapi.YapiScreen
 import com.bitirmeprojesi.universitynet.ui.market.MarketScreen
 
@@ -35,13 +33,13 @@ import com.bitirmeprojesi.universitynet.ui.market.MarketScreen
 private data class AdminTab(val route: String, val label: String, val icon: ImageVector)
 
 private val adminTabs = listOf(
-    AdminTab("akis", "Akış", Icons.Outlined.Campaign),
-    AdminTab("pano", "Pano", Icons.Outlined.SpaceDashboard),
+    AdminTab("feed", "Akış", Icons.Outlined.Campaign),
+    AdminTab("dashboard", "Pano", Icons.Outlined.SpaceDashboard),
     AdminTab("yapi", "Fakülteler", Icons.Outlined.AccountBalance),
-    AdminTab("dersler", "Dersler", Icons.AutoMirrored.Outlined.MenuBook),
-    AdminTab("kullanicilar", "Kullanıcılar", Icons.Outlined.Group),
-    AdminTab("pazar", "Pazar", Icons.Outlined.Storefront),
-    AdminTab("sistem", "Sistem", Icons.Outlined.MonitorHeart),
+    AdminTab("courses", "Dersler", Icons.AutoMirrored.Outlined.MenuBook),
+    AdminTab("users", "Kullanıcılar", Icons.Outlined.Group),
+    AdminTab("market", "Pazar", Icons.Outlined.Storefront),
+    AdminTab("system", "Sistem", Icons.Outlined.MonitorHeart),
 )
 
 /**
@@ -53,42 +51,47 @@ fun AdminShell(onLoggedOut: () -> Unit) {
     val nav = rememberNavController()
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                val backStack by nav.currentBackStackEntryAsState()
-                val current = backStack?.destination
-                adminTabs.forEach { tab ->
+            val backStack by nav.currentBackStackEntryAsState()
+            val current = backStack?.destination
+            FloatingNavBar(
+                adminTabs.map { tab ->
                     val selected = current?.hierarchy?.any { it.route == tab.route } == true
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            nav.navigate(tab.route) {
-                                // Sekmeler arası geçişte tek örnek + durum koru (yeniden yükleme yok).
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) },
-                    )
-                }
-            }
+                    NavItem(tab.label, tab.icon, selected) {
+                        nav.navigate(tab.route) {
+                            // Sekmeler arası geçişte tek örnek + durum koru (yeniden yükleme yok).
+                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                },
+            )
         }
     ) { padding ->
         NavHost(
             navController = nav,
-            startDestination = "akis",
+            startDestination = "feed",
             modifier = Modifier.padding(padding),
         ) {
-            composable("akis") { HomeScreen() }   // feed: duyuru/anket/etkinlik + "İçerik" (admin canPost)
-            composable("pano") { AdminHomeScreen(onLoggedOut = onLoggedOut) }
+            composable("feed") { HomeScreen() }   // feed: duyuru/anket/etkinlik + "İçerik" (admin canPost)
+            composable("dashboard") {
+                // FEAT-FIGMA-C — Pano'daki "Hızlı erişim" satırları ilgili sekmeye atlar
+                // (İndeksleme kuyruğu → Sistem, Şikâyet edilen ilanlar → Pazar, Numarası
+                // atanmamış öğrenci → Kullanıcılar). Aynı NavController → sekme durumu korunur.
+                AdminHomeScreen(
+                    onLoggedOut = onLoggedOut,
+                    onNavigateTab = { route ->
+                        nav.navigate(route) { launchSingleTop = true }
+                    },
+                )
+            }
             composable("yapi") { YapiScreen() }
-            composable("dersler") { DerslerScreen() }
-            composable("kullanicilar") { KullanicilarScreen() }
+            composable("courses") { CoursesScreen() }
+            composable("users") { UsersScreen() }
             // Admin ilan veremez; şikâyet edilen ilanı detaydan kaldırır.
-            composable("pazar") { MarketScreen() }
+            composable("market") { MarketScreen() }
             // Sistem: asistan maliyeti + indeksleme kuyruğu + depolama (üç ayrı servisten).
-            composable("sistem") { SistemScreen() }
+            composable("system") { SystemScreen() }
         }
     }
 }

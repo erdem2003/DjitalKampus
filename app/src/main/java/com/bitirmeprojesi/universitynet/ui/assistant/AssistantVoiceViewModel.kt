@@ -38,7 +38,7 @@ enum class SesDurumu { KAPALI, BAGLANIYOR, DINLIYOR, HATA }
  * gelen sesi çalmak — LiveKit ikisini de kendisi yapıyor.
  */
 @HiltViewModel
-class AsistanSesViewModel @Inject constructor(
+class AssistantVoiceViewModel @Inject constructor(
     private val repo: AssistantRepository,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {

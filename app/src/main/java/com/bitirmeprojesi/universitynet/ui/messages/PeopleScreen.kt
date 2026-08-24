@@ -1,5 +1,6 @@
 package com.bitirmeprojesi.universitynet.ui.messages
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -16,22 +17,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +41,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,12 +52,27 @@ import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
 import com.bitirmeprojesi.universitynet.ui.common.Avatar
 import com.bitirmeprojesi.universitynet.ui.common.ProfileSheet
 
-private val Brand = Color(0xFF6A5AE0)
 
 /**
  * "Keşfet" sekmesi (öğrenci "Arkadaşlar" / öğretmen "Rehber") — tüm okulu bölüm ve role göre keşfet.
  * Kişiye dokun → DM aç-veya-getir → onOpenChat() ile kabuk Sohbetler sekmesine geçer.
  * Kaynak: identity rehberi (ad/rol) + academic rehberi (bölüm) VM'de birleşir; admin listeye girmez.
+ *
+ * FEAT-B-MODERN — Figma "B · Keşfet" (node 69:2, açık tema). Yön "C — Alternatif" (koyu)
+ * tasarımdan "B — Modern" (açık)'a değişti. Farklar: (1) üst bar artık düz beyaz zemin (önceden
+ * genel arkaplanla aynıydı, ayrı bir blok değildi); (2) rol çipleri artık ince kenarlıklı/dolu
+ * Surface tabanlı (radius 10), önceden M3 FilterChip'in varsayılan görünümüydü; (3) bölüm
+ * seçici artık pill biçimli özel bir açılır buton + düz `DropdownMenu` (önceden
+ * `ExposedDropdownMenuBox` + etiketli `OutlinedTextField` kutusuydu); (4) kişi satırları artık
+ * kendi gölgeli beyaz kartı + sağda ayrı bir "sohbet başlat" ikon butonu ile çiziliyor (önceden
+ * satırın tamamı tek büyük tıklama alanıydı, ayrı bir aksiyon ikonu yoktu). VM bağlantıları
+ * (peopleQuery/roleFilter/departmentFilter/filteredPeople/openDmWith/openProfile/…) DOKUNULMADAN
+ * aynen korundu — `MessagesViewModel`'e HİÇ dokunulmadı.
+ *
+ * Bilinçli sapma: Figma satır altyazısında öğrencide "Rol · Bölüm · N. sınıf" örneği var ama
+ * `MessagesViewModel.profileByUserId` (sınıf bilgisini taşıyan `DirectoryProfileDto.classYear`)
+ * PRIVATE ve dışarı bir okuma fonksiyonu yok; VM'e dokunmama kuralı gereği sınıf eklenmedi,
+ * "Rol · Bölüm" biçimi (spesifikasyonun öğretmen örneğiyle birebir) korundu.
  */
 @Composable
 fun PeopleScreen(
@@ -66,51 +83,73 @@ fun PeopleScreen(
     // Sekmeye her girişte rehber tazelenir (yeni kayıtlı kişiler / değişen bölümler görünsün).
     LaunchedEffect(Unit) { viewModel.loadDirectory() }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 20.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // Üst bar — düz beyaz zemin (Figma: başlık + arama + filtreler hepsi bu blokta).
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 14.dp),
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                Text("Bölüm ve role göre kişi bul, sohbet başlat", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-
-        OutlinedTextField(
-            value = viewModel.peopleQuery,
-            onValueChange = viewModel::onPeopleQueryChange,
-            placeholder = { Text("İsimle ara…") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        )
-
-        // Rol çipleri: Herkes / Öğrenciler / Öğretmenler
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            RoleChip("Herkes", viewModel.roleFilter == null) { viewModel.onRoleFilterChange(null) }
-            RoleChip("Öğrenciler", viewModel.roleFilter == "student") { viewModel.onRoleFilterChange("student") }
-            RoleChip("Öğretmenler", viewModel.roleFilter == "teacher") { viewModel.onRoleFilterChange("teacher") }
-        }
-
-        // Bölüm filtresi (açılır menü) — yalnız bölüm varsa göster.
-        if (viewModel.departmentOptions.isNotEmpty()) {
-            DepartmentDropdown(
-                options = viewModel.departmentOptions,
-                selectedId = viewModel.departmentFilter,
-                onSelect = viewModel::onDepartmentFilterChange,
+            Text(
+                title,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
             )
+
+            Spacer(Modifier.size(16.dp))
+
+            OutlinedTextField(
+                value = viewModel.peopleQuery,
+                onValueChange = viewModel::onPeopleQueryChange,
+                placeholder = {
+                    Text(
+                        "İsimle ara",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.outline,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(Modifier.size(10.dp))
+
+            // Rol çipleri: Herkes / Öğrenciler / Öğretmenler
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RoleChip("Herkes", viewModel.roleFilter == null) { viewModel.onRoleFilterChange(null) }
+                RoleChip("Öğrenciler", viewModel.roleFilter == "student") { viewModel.onRoleFilterChange("student") }
+                RoleChip("Öğretmenler", viewModel.roleFilter == "teacher") { viewModel.onRoleFilterChange("teacher") }
+            }
+
+            // Bölüm filtresi (açılır pill) — yalnız bölüm varsa göster.
+            if (viewModel.departmentOptions.isNotEmpty()) {
+                Spacer(Modifier.size(10.dp))
+                DepartmentDropdown(
+                    options = viewModel.departmentOptions,
+                    selectedId = viewModel.departmentFilter,
+                    onSelect = viewModel::onDepartmentFilterChange,
+                )
+            }
         }
 
         Box(Modifier.fillMaxSize()) {
             val people = viewModel.filteredPeople
             when {
                 viewModel.peopleLoading && viewModel.people.isEmpty() ->
-                    CircularProgressIndicator(color = Brand, modifier = Modifier.align(Alignment.Center))
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.Center))
 
                 viewModel.peopleError != null && viewModel.people.isEmpty() ->
                     CenterText(viewModel.peopleError!!, MaterialTheme.colorScheme.error)
@@ -120,7 +159,7 @@ fun PeopleScreen(
 
                 else -> LazyColumn(
                     contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(people, key = { it.id }) { u ->
                         PersonRow(
@@ -128,7 +167,7 @@ fun PeopleScreen(
                             department = viewModel.departmentName(u.id),
                             enabled = !viewModel.openingDm,
                             online = viewModel.isUserOnline(u.id),
-                            // Avatara dokun → kişi kartı; satıra dokun → doğrudan DM (eski davranış korunur)
+                            // Avatara dokun → kişi kartı; satıra/mesaj butonuna dokun → doğrudan DM (eski davranış korunur)
                             onAvatarClick = { viewModel.openProfile(u.id, u.fullName, u.role, u.avatarMediaId) },
                         ) { viewModel.openDmWith(u, onOpenChat) }
                     }
@@ -165,20 +204,27 @@ fun PeopleScreen(
     }
 }
 
+/** Rol çipi — seçiliyse dolu mor zemin + beyaz metin, değilse ince kenarlıklı beyaz + gri metin (Figma: radius 10). */
 @Composable
 private fun RoleChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
+    Surface(
         onClick = onClick,
-        label = { Text(label) },
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = Brand.copy(alpha = 0.16f),
-            selectedLabelColor = Brand,
-        ),
-    )
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shadowElevation = 0.dp,
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Bölüm açılır seçici — ince kenarlıklı pill buton + düz `DropdownMenu` (Figma: "Bölüm: {ad}" + ok ikonu). */
 @Composable
 private fun DepartmentDropdown(
     options: List<Pair<String, String>>,   // (id, ad)
@@ -186,23 +232,27 @@ private fun DepartmentDropdown(
     onSelect: (String?) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val selectedLabel = options.firstOrNull { it.first == selectedId }?.second ?: "Tüm bölümler"
+    val selectedLabel = options.firstOrNull { it.first == selectedId }?.second ?: "Tümü"
 
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-    ) {
-        OutlinedTextField(
-            value = selectedLabel,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("Bölüm") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.menuAnchor().fillMaxWidth(),
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+    Box {
+        Surface(
+            onClick = { expanded = true },
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shadowElevation = 0.dp,
+        ) {
+            Row(
+                Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Bölüm: $selectedLabel", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.size(4.dp))
+                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
                 text = { Text("Tüm bölümler") },
                 onClick = { onSelect(null); expanded = false },
@@ -217,6 +267,7 @@ private fun DepartmentDropdown(
     }
 }
 
+/** Kişi satırı — beyaz gölgeli kart, solda avatar (+çevrimiçi noktası), sağda sohbet başlat butonu. */
 @Composable
 private fun PersonRow(
     user: UserDto,
@@ -229,12 +280,14 @@ private fun PersonRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+            .shadow(elevation = 3.dp, shape = RoundedCornerShape(15.dp), clip = false)
+            .clip(RoundedCornerShape(15.dp))
+            .background(MaterialTheme.colorScheme.surface)
             .clickable(enabled = enabled) { onClick() }
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.clickable { onAvatarClick() }) {
+        Box(Modifier.clickable(enabled = enabled) { onAvatarClick() }) {
             Avatar(user.avatarMediaId, user.fullName, size = 44.dp)
             if (online) {
                 Box(
@@ -249,12 +302,28 @@ private fun PersonRow(
         }
         Spacer(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(user.fullName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text(user.fullName, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             // Alt satır: "Öğrenci · Bilgisayar Mühendisliği" (bölüm yoksa yalnız rol).
             Text(
                 roleTr(user.role) + (department?.let { " · $it" } ?: ""),
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.size(8.dp))
+        IconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer),
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.Send,
+                contentDescription = "Sohbet başlat",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
             )
         }
     }

@@ -25,7 +25,7 @@ import javax.inject.Inject
  * academic (ders + atama) + AdminUserRepository (atanacak kullanıcı listeleri).
  */
 @HiltViewModel
-class DerslerViewModel @Inject constructor(
+class CoursesViewModel @Inject constructor(
     private val academic: AcademicRepository,
     private val usersRepo: AdminUserRepository,
 ) : ViewModel() {

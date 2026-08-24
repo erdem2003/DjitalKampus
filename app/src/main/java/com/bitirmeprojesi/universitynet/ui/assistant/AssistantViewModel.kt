@@ -31,7 +31,7 @@ import retrofit2.HttpException
 import javax.inject.Inject
 
 /** Ekranda çizilen tek mesaj. Sunucudaki `messages` satırının UI karşılığı. */
-data class AsistanMesaji(
+data class AssistantMessage(
     val rol: String,                       // "user" | "assistant"
     val metin: String,
     val araclar: List<String> = emptyList(),
@@ -42,7 +42,7 @@ data class AsistanMesaji(
 )
 
 @HiltViewModel
-class AsistanViewModel @Inject constructor(
+class AssistantViewModel @Inject constructor(
     private val repo: AssistantRepository,
     private val socket: AppSocketManager,
     @ApplicationContext private val appContext: Context,
@@ -56,7 +56,7 @@ class AsistanViewModel @Inject constructor(
     private var sayacIsi: Job? = null
 
     // Projenin genel çizgisi: StateFlow değil düz `mutableStateOf` (bkz. diğer VM'ler).
-    val mesajlar = mutableStateListOf<AsistanMesaji>()
+    val mesajlar = mutableStateListOf<AssistantMessage>()
     var konusmalar by mutableStateOf<List<ConversationDto>>(emptyList())
         private set
     var aktifKonusmaId by mutableStateOf<String?>(null)
@@ -103,8 +103,8 @@ class AsistanViewModel @Inject constructor(
 
         girdi = ""
         hata = null
-        mesajlar.add(AsistanMesaji("user", metin))
-        mesajlar.add(AsistanMesaji("assistant", "", bekliyor = true))
+        mesajlar.add(AssistantMessage("user", metin))
+        mesajlar.add(AssistantMessage("assistant", "", bekliyor = true))
         gonderiliyor = true
         adim = null
 
@@ -116,7 +116,7 @@ class AsistanViewModel @Inject constructor(
             sonuc.onSuccess { cevap ->
                 aktifKonusmaId = cevap.conversationId
                 kalanHak = cevap.remainingToday
-                mesajlar.add(AsistanMesaji("assistant", cevap.answer, cevap.usedTools.orEmpty()))
+                mesajlar.add(AssistantMessage("assistant", cevap.answer, cevap.usedTools.orEmpty()))
                 konusmalariYukle()          // yeni konuşma listeye düşsün / sırası değişsin
             }.onFailure { e ->
                 hata = hataMetni(e)
@@ -138,7 +138,7 @@ class AsistanViewModel @Inject constructor(
         if (!sesliCevap) oynatici?.pause()
     }
 
-    /** Mikrofona basıldı. İzin ekranda alınmış olmalı (bkz. AsistanScreen). */
+    /** Mikrofona basıldı. İzin ekranda alınmış olmalı (bkz. AssistantScreen). */
     fun kayitBaslat() {
         if (kayitYapiliyor || gonderiliyor) return
         if (kaydedici.baslat("soru") == null) {
@@ -165,7 +165,7 @@ class AsistanViewModel @Inject constructor(
             return
         }
 
-        mesajlar.add(AsistanMesaji("assistant", "", bekliyor = true))
+        mesajlar.add(AssistantMessage("assistant", "", bekliyor = true))
         gonderiliyor = true
         adim = null
 
@@ -194,8 +194,8 @@ class AsistanViewModel @Inject constructor(
                 kalanHak = cevap.remainingToday
                 // Sunucunun ANLADIĞI metni gösteriyoruz, kullanıcının söylediğini değil —
                 // yanlış anlaşılma ancak böyle fark edilir.
-                mesajlar.add(AsistanMesaji("user", cevap.question))
-                mesajlar.add(AsistanMesaji("assistant", cevap.answer,
+                mesajlar.add(AssistantMessage("user", cevap.question))
+                mesajlar.add(AssistantMessage("assistant", cevap.answer,
                                            cevap.usedTools.orEmpty(),
                                            sesMediaId = cevap.audioMediaId))
                 if (sesliCevap) cevap.audioMediaId?.let { sesiCal(it) }
@@ -260,7 +260,7 @@ class AsistanViewModel @Inject constructor(
                     // araç adları). Eski cevapları tekrar dinlemek istenirse ayrı bir
                     // kolon gerekir — bilinçli olarak kapsam dışı.
                     mesajlar.addAll(liste.map {
-                        AsistanMesaji(it.role, it.content, it.usedTools.orEmpty())
+                        AssistantMessage(it.role, it.content, it.usedTools.orEmpty())
                     })
                 }
                 .onFailure { hata = hataMetni(it) }

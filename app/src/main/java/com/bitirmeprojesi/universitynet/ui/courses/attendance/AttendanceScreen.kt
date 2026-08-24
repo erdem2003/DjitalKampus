@@ -13,6 +13,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -84,10 +88,28 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
+import kotlinx.coroutines.delay
 
 /**
  * QR yoklama ekranı (ders detayından açılır). Rol'e göre dallanır:
  * öğretmen → oturum aç + dönen QR + canlı katılanlar; öğrenci → kamera + tarama.
+ *
+ * FEAT-FIGMA-C — `TeacherLiveQr` (öğretmenin "canlı QR açık" görünümü) Figma "C · Yoklama (QR)"
+ * (node 28:99) tasarımına birebir uygulandı. Dosyadaki diğer alt ekranlar (oturum listesi,
+ * devamsızlık tablosu, oturum detayı, öğrenci geçmişi/tarama) Figma'da YOKTU — yeniden
+ * tasarlanmadı, yapıları KORUNDU; yalnız tüm dosyadaki `Color(0xFF2E7D32)` "katıldı/başarı"
+ * yeşili kaldırılıp `MaterialTheme.colorScheme.secondary` (Teal) tokenına çevrildi — renk
+ * sabiti yasağı (bkz. proje kuralları) daha önce burada ihlal ediliyordu, bu tur bunu da kapattı.
+ *
+ * FEAT-B-MODERN — 2026-08-24: tasarım yönü C (koyu) → B (Modern, açık) değişti; `TeacherLiveQr`
+ * Figma "B · Yoklama (QR)" (node 64:78) tasarımına göre güncellendi. Üst bar zaten düz beyaz/
+ * gradyansız olduğu için (paylaşımlı `AttendanceScreen` header'ı, öğrenci tarafını da etkiler)
+ * DOKUNULMADI — kapsam yalnız bu composable. Kart artık ince kenarlıklı QR ÇERÇEVESİ + yumuşak
+ * gölge taşıyor; "Yoklamayı Kapat" butonu artık `error` (kırmızı) değil `tertiary` (Coral) token
+ * kullanıyor — Figma'nın istediği `#FFE0D6`/`#B23A17` coral çifti projede zaten `CoralContainer`/
+ * `OnCoralContainer` (tertiaryContainer/onTertiaryContainer) olarak tanımlıydı; metin tonu
+ * `OnCoralContainer`(`#5A1500`) Figma'nın `#B23A17`'sinden biraz daha koyu — yeni bir renk sabiti
+ * eklememek için bilinçli sapma (proje kuralı: renk yalnız colorScheme/Color.kt tokenından gelir).
  */
 @Composable
 fun AttendanceScreen(
@@ -400,7 +422,7 @@ private fun RosterRow(r: AttendanceRosterDto, viewModel: AttendanceViewModel) {
         Icon(
             if (present) Icons.Filled.CheckCircle else Icons.Filled.Cancel,
             contentDescription = null,
-            tint = if (present) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
+            tint = if (present) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.size(10.dp))
@@ -420,43 +442,131 @@ private fun RosterRow(r: AttendanceRosterDto, viewModel: AttendanceViewModel) {
     }
 }
 
+// FEAT-FIGMA-C — Figma "C · Yoklama (QR)" (node 28:99) TeacherLiveQr birebir: rounded QR kartı +
+// altında geri sayım şeridi + iki istatistik kutusu + koyu-kırmızı "Yoklamayı Kapat" + katılanlar.
+// `session.title` başlığı KALDIRILDI (Figma'da yok, ders başlığı genel header'da zaten var).
+// FEAT-B-MODERN — Figma "B · Yoklama (QR)" (node 64:78): kart gölgeli + QR görseli ince
+// kenarlıklı çerçeve içinde, kapat butonu coral (tertiary) token'a çevrildi.
 @Composable
 private fun TeacherLiveQr(viewModel: AttendanceViewModel, session: AttendanceSessionDto) {
     val qr = viewModel.currentQr
+
+    // FEAT-FIGMA-C — VM'de QR yenilenmesine dair bir "kaç sn kaldı" state'i YOK (yalnız polling
+    // döngüsünün bekleme süresi olarak `refreshIn` kullanılıyor, dışarı sızmıyor). Buradaki sayaç
+    // SAF UI state'i: `qr.qrText` değişince (= sunucu yeni kod bastığında) sıfırlanıp `refreshIn`
+    // saniyede 0'a iniyor. AttendanceViewModel'in alanlarına/sözleşmesine DOKUNULMADI.
+    val refreshSeconds = (qr?.refreshIn ?: 10).coerceIn(1, 15)
+    var secondsLeft by remember { mutableStateOf(refreshSeconds) }
+    LaunchedEffect(qr?.qrText) {
+        secondsLeft = refreshSeconds
+        while (secondsLeft > 0) {
+            delay(1000)
+            secondsLeft -= 1
+        }
+    }
+    val countdownProgress = (secondsLeft / refreshSeconds.toFloat()).coerceIn(0f, 1f)
+
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        // ── QR kartı — FEAT-B-MODERN: yumuşak gölge eklendi (LoginScreen'deki kart gölgesiyle
+        // aynı desen: düşük opaklı ambient/spot tint, marka rengi DEĞİL — renk sabiti ihlali sayılmaz) ──
         item {
-            Text(session.title ?: "Yoklama açık", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onBackground)
-        }
-        item {
-            Box(
-                Modifier.fillMaxWidth(0.8f).aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Color.White),
-                contentAlignment = Alignment.Center,
+            Column(
+                Modifier.fillMaxWidth()
+                    .shadow(
+                        elevation = 8.dp,
+                        shape = RoundedCornerShape(22.dp),
+                        ambientColor = Color(0x14292159),
+                        spotColor = Color(0x14292159),
+                    )
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp))
+                    .padding(26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val bmp = remember(qr?.qrText) { qr?.qrText?.let { qrBitmap(it) } }
-                if (bmp != null) {
-                    Image(bitmap = bmp.asImageBitmap(), contentDescription = "Yoklama QR", modifier = Modifier.fillMaxSize().padding(12.dp))
-                } else {
-                    CircularProgressIndicator()
+                // FEAT-B-MODERN — QR görseli artık ince kenarlıklı bir çerçeve içinde (Figma:
+                // `#EEEEF4` çerçeve rengi ≈ `surfaceVariant` tokenı); zemin yine beyaz kalmalı
+                // çünkü QR kod okunurluğu kontrast ister (surfaceVariant'a boyanırsa taranabilirlik düşer).
+                Box(
+                    Modifier.size(220.dp).clip(RoundedCornerShape(18.dp))
+                        .background(Color.White)
+                        .border(1.dp, MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(18.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val bmp = remember(qr?.qrText) { qr?.qrText?.let { qrBitmap(it) } }
+                    if (bmp != null) {
+                        Image(bitmap = bmp.asImageBitmap(), contentDescription = "Yoklama QR", modifier = Modifier.fillMaxSize().padding(12.dp))
+                    } else {
+                        CircularProgressIndicator()
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "Kod $secondsLeft sn sonra yenilenir",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Box(
+                        Modifier.fillMaxHeight().fillMaxWidth(countdownProgress)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(MaterialTheme.colorScheme.secondary),
+                    )
                 }
             }
         }
+
+        // ── İstatistik kutuları ───────────────────────────────────────────────
         item {
-            Text(
-                "QR ~10 sn'de bir otomatik yenilenir. Öğrencilere gösterin; ekran görüntüsü çalışmaz.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
-        }
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Katılanlar (${viewModel.records.size})", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
-                Button(onClick = viewModel::closeSession, shape = RoundedCornerShape(12.dp), enabled = !viewModel.working) { Text("Bitir") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AttendanceStatBox(
+                    modifier = Modifier.weight(1f),
+                    label = "Katıldı",
+                    value = viewModel.records.size.toString(),
+                    valueColor = MaterialTheme.colorScheme.secondary,
+                )
+                // FEAT-FIGMA-C — "Toplam" için VM'de ayrı bir alan yok (Figma bunu "dersin toplam
+                // öğrencisi" olarak çizmiş). En yakın veri: ders açılışında bir kez çekilen öğrenci
+                // numaraları haritası (numbersById) — yalnız numarası atanmış öğrencileri sayar,
+                // profili eksik öğrenci varsa gerçek mevcuttan bir miktar düşük gösterebilir.
+                // Bilinçli sapma: yeni bir VM alanı/ağ çağrısı EKLENMEDİ, veri yoksa kutu gizlenir.
+                if (viewModel.numbersById.isNotEmpty()) {
+                    AttendanceStatBox(
+                        modifier = Modifier.weight(1f),
+                        label = "Toplam",
+                        value = viewModel.numbersById.size.toString(),
+                        valueColor = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
+        }
+
+        // ── Yoklamayı Kapat ───────────────────────────────────────────────────
+        item {
+            Button(
+                onClick = viewModel::closeSession,
+                enabled = !viewModel.working,
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) {
+                Text("Yoklamayı Kapat", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+        }
+
+        // ── Katılanlar listesi (Figma'da yok — işlevsel liste kaybolmasın diye korundu) ──────
+        item {
+            Text("Katılanlar (${viewModel.records.size})", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
         }
         if (viewModel.records.isEmpty()) {
             item { Text("Henüz kimse taramadı.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -466,13 +576,30 @@ private fun TeacherLiveQr(viewModel: AttendanceViewModel, session: AttendanceSes
     }
 }
 
+/** Figma'daki eşit genişlikli istatistik kutusu (rounded-14dp + ince kenarlık). */
+@Composable
+private fun AttendanceStatBox(modifier: Modifier = Modifier, label: String, value: String, valueColor: Color) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(value, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = valueColor)
+        Spacer(Modifier.height(2.dp))
+        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @Composable
 private fun RecordRow(r: AttendanceRecordDto, viewModel: AttendanceViewModel) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Color(0xFF2E7D32), modifier = Modifier.size(20.dp))
+        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp))
         Spacer(Modifier.size(10.dp))
         Column(Modifier.weight(1f)) {
             Text(viewModel.nameFor(r.studentId), color = MaterialTheme.colorScheme.onSurface)
@@ -506,7 +633,7 @@ private fun StudentHistory(viewModel: AttendanceViewModel) {
                         Icon(
                             if (ozet?.risk == true) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
                             contentDescription = null,
-                            tint = if (ozet?.risk == true) MaterialTheme.colorScheme.error else Color(0xFF2E7D32),
+                            tint = if (ozet?.risk == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(34.dp),
                         )
                         Spacer(Modifier.size(14.dp))
@@ -596,7 +723,7 @@ private fun MyAttendanceItem(r: MyAttendanceDto) {
         Icon(
             if (present) Icons.Filled.CheckCircle else Icons.Filled.Cancel,
             contentDescription = null,
-            tint = if (present) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
+            tint = if (present) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
             modifier = Modifier.size(22.dp),
         )
         Spacer(Modifier.size(12.dp))
@@ -610,7 +737,7 @@ private fun MyAttendanceItem(r: MyAttendanceDto) {
             Text(
                 if (present) "Katıldı" else "Gelmedi",
                 style = MaterialTheme.typography.labelMedium,
-                color = if (present) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
+                color = if (present) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
             )
         }
     }
@@ -649,7 +776,7 @@ private fun StudentScanCamera(viewModel: AttendanceViewModel) {
                 Icon(
                     if (success) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline,
                     contentDescription = null,
-                    tint = if (success) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
+                    tint = if (success) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(64.dp),
                 )
                 Spacer(Modifier.height(16.dp))

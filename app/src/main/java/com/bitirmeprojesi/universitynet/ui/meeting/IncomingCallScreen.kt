@@ -1,6 +1,7 @@
 package com.bitirmeprojesi.universitynet.ui.meeting
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +43,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import com.bitirmeprojesi.universitynet.data.meeting.GelenArama
 import com.bitirmeprojesi.universitynet.ui.common.Avatar
+import com.bitirmeprojesi.universitynet.ui.theme.Brand
+import com.bitirmeprojesi.universitynet.ui.theme.BrandDeep
+import com.bitirmeprojesi.universitynet.ui.theme.Teal
 
 /**
  * NEDEN VAR: telefon çalarken kullanıcının görmesi gereken tek ekran — kim arıyor,
@@ -56,22 +60,39 @@ import com.bitirmeprojesi.universitynet.ui.common.Avatar
  * olmasına bağlanamaz.
  *
  * TASARIM: renkler bilerek sabit ve koyu — çalan ekran her temada aynı görünmeli,
- * kullanıcı yarı uykuluyken yeşil/kırmızı ayrımı tereddütsüz okunmalı (CallScreen'deki
+ * kullanıcı yarı uykuluyken kırmızı/beyaz ayrımı tereddütsüz okunmalı (CallScreen'deki
  * kararın aynısı).
+ *
+ * FEAT-B-MODERN: görünüm Figma "B · Gelen Arama" (node 68:2) ile birebir — bu ekranın
+ * gradyanı tasarım yönü C→B geçişinden ETKİLENMEDİ, ikisinde de aynı köşegen marka
+ * gradyanı (`BrandDeep → Brand → Teal`, zaten `ui/theme/Color.kt`'de tanımlı sabit
+ * token'lar, Figma hex'leriyle birebir eşleşiyor) + beyaz zeminli "Kabul et" düğmesi
+ * kullanılıyor. Bu üç renk marka kimliğinin PARÇASI olduğu için `TealDeep`/`CoralDeep`
+ * gibi ayrı bir "yalnız arama ekranı" sabiti açmaya gerek kalmadı; yalnız düğme rengi
+ * (`ReddetKirmizi`) bu dosyaya özgü sabit — kabul ikonu artık `BrandDeep` token'ını
+ * doğrudan kullanıyor (Figma spec `#4b39c4` = BrandDeep, ayrı yerel sabit gerekmiyordu).
  */
 @Composable
 fun IncomingCallScreen(arama: GelenArama, onKabul: () -> Unit, onReddet: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(listOf(Color(0xFF14171C), Color(0xFF0B0D10))),
-            )
+            .background(Brush.linearGradient(listOf(BrandDeep, Brand, Teal)))
             .statusBarsPadding()
             .navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(72.dp))
+        Spacer(Modifier.height(32.dp))
+        Text(
+            "Gelen arama",
+            color = Color.White.copy(alpha = 0.85f),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Spacer(Modifier.height(56.dp))
 
         // Nabız gibi büyüyüp küçülen halka: telefonun ÇALDIĞINI sessiz modda da anlatır
         // (sessiz moddayken ne ses ne titreşim var — ekranda hareket olmasa donmuş görünürdü).
@@ -84,17 +105,18 @@ fun IncomingCallScreen(arama: GelenArama, onKabul: () -> Unit, onReddet: () -> U
             label = "nabiz",
         )
         Box(contentAlignment = Alignment.Center) {
+            // Dış çember: 2dp %30 opak beyaz kenarlık halkası (Figma'daki avatar çerçevesi).
             Box(
-                Modifier.size(168.dp).scale(nabiz).clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.06f)),
+                Modifier.size(140.dp).scale(nabiz).clip(CircleShape)
+                    .border(2.dp, Color.White.copy(alpha = 0.3f), CircleShape),
             )
-            Avatar(arama.kimlik.avatarMediaId, arama.kimlik.baslik, size = 132.dp)
+            Avatar(arama.kimlik.avatarMediaId, arama.kimlik.baslik, size = 120.dp)
         }
 
         Spacer(Modifier.height(28.dp))
         Text(
             arama.kimlik.baslik,
-            color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold,
+            color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 24.dp),
         )
@@ -103,31 +125,33 @@ fun IncomingCallScreen(arama: GelenArama, onKabul: () -> Unit, onReddet: () -> U
             Icon(
                 if (arama.video) Icons.Filled.Videocam else Icons.Filled.Call,
                 contentDescription = null,
-                tint = Color(0xFF9AA3B2),
+                tint = Color.White.copy(alpha = 0.8f),
                 modifier = Modifier.size(16.dp),
             )
             Text(
                 "  " + arama.kimlik.altMetin,
-                color = Color(0xFF9AA3B2), fontSize = 15.sp,
+                color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp,
             )
         }
 
         Spacer(Modifier.weight(1f))
 
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 48.dp, vertical = 46.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 46.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            CevapDugmesi(
-                ikon = Icons.Filled.CallEnd,
-                renk = Color(0xFFD32F2F),
+            AnswerButton(
+                ikon = Icons.Filled.Close,
+                zeminRengi = ReddetKirmizi,
+                ikonRengi = Color.White,
                 etiket = "Reddet",
                 aciklama = "Aramayı reddet",
                 onClick = onReddet,
             )
-            CevapDugmesi(
+            AnswerButton(
                 ikon = if (arama.video) Icons.Filled.Videocam else Icons.Filled.Call,
-                renk = Color(0xFF25D366),          // WhatsApp yeşili
+                zeminRengi = Color.White,
+                ikonRengi = BrandDeep,
                 etiket = "Kabul et",
                 aciklama = "Aramayı kabul et",
                 onClick = onKabul,
@@ -136,12 +160,18 @@ fun IncomingCallScreen(arama: GelenArama, onKabul: () -> Unit, onReddet: () -> U
     }
 }
 
-/** Büyük yuvarlak cevap düğmesi + altında etiket. Etiket ŞART: yalnız ikonla kırmızı/yeşil
+// FEAT-B-MODERN — yalnız bu ekrana özgü tek sabit ton: reddet düğmesinin doygun kırmızısı
+// (Figma spec `#e5473d`, mevcut `error`/`errorContainer` token'larından farklı, sabit kalmalı —
+// çalan ekran her temada aynı görünmeli).
+private val ReddetKirmizi = Color(0xFFE5473D)
+
+/** Büyük yuvarlak cevap düğmesi + altında etiket. Etiket ŞART: yalnız ikonla kırmızı/beyaz
  *  ayrımı renk körü kullanıcılar için okunmaz olurdu. */
 @Composable
-private fun CevapDugmesi(
+private fun AnswerButton(
     ikon: androidx.compose.ui.graphics.vector.ImageVector,
-    renk: Color,
+    zeminRengi: Color,
+    ikonRengi: Color,
     etiket: String,
     aciklama: String,
     onClick: () -> Unit,
@@ -149,12 +179,12 @@ private fun CevapDugmesi(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         IconButton(
             onClick = onClick,
-            modifier = Modifier.size(72.dp).clip(CircleShape).background(renk),
-            colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
+            modifier = Modifier.size(68.dp).clip(CircleShape).background(zeminRengi),
+            colors = IconButtonDefaults.iconButtonColors(contentColor = ikonRengi),
         ) {
-            Icon(ikon, contentDescription = aciklama, modifier = Modifier.size(32.dp))
+            Icon(ikon, contentDescription = aciklama, modifier = Modifier.size(30.dp))
         }
         Spacer(Modifier.height(10.dp))
-        Text(etiket, color = Color(0xFFC7CDD6), fontSize = 13.sp)
+        Text(etiket, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
     }
 }

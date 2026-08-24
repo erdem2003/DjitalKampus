@@ -1,6 +1,7 @@
 package com.bitirmeprojesi.universitynet.ui.messages
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,17 +14,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,113 +48,290 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bitirmeprojesi.universitynet.data.network.dto.RoomMemberDto
+import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
 import com.bitirmeprojesi.universitynet.ui.common.Avatar
+import com.bitirmeprojesi.universitynet.ui.theme.Coral
 
-private val Brand = Color(0xFF6A5AE0)
 
 /**
  * Grup KURMA ekranı: ad + rehberden çoklu kişi seçimi.
  *
  * Kişi listesi Keşfet'in aynısıdır (VM'deki `people` + `peopleQuery` yeniden kullanılır) —
  * ayrı bir rehber çağrısı yapılmaz. Kurucu sunucuda otomatik "admin" üye olur, burada seçilmez.
+ *
+ * FEAT-B-MODERN — 2026-08-24: Figma "B · Grup Oluştur" (node 67:92, açık tema). Tasarım yönü
+ * "C — Alternatif" (koyu)'den "B — Modern" (açık)'a değişti. Farklar: (1) alt kenardaki tam
+ * genişlik "Grubu kur" butonu kaldırıldı, tek eylem noktası artık üst bardaki "Oluştur" metin
+ * düğmesi (Figma'nın kendisi de tekilleştiriyor); (2) grup adı artık kesikli-kenarlıklı
+ * (dekoratif — grup fotoğrafı yükleme VM'de YOK, icat edilmedi) daire + ayrı "GRUP ADI" etiketli
+ * mor-kenarlıklı kutu; (3) seçilen kişiler artık arama kutusunun altında yatay bir şerit
+ * (kaldırma rozetiyle), önceden yalnız checkbox işaretliydi; (4) kişi satırı checkbox yerine
+ * sağda dolu/boş daire ile seçili durumunu gösteriyor. VM bağlantıları
+ * (groupName/peopleQuery/filteredPeople/groupPicked/toggleGroupPick/createGroup/…) DOKUNULMADAN
+ * aynen korundu.
  */
 @Composable
 fun GroupCreateScreen(viewModel: MessagesViewModel, onCreated: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // ── Üst bar: geri ok (sol) · "Yeni Grup" (ortalanmış, sabit) · Oluştur (sağ) ──────
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(vertical = 10.dp),
         ) {
-            IconButton(onClick = viewModel::cancelGroupCreate) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
+            IconButton(onClick = viewModel::cancelGroupCreate, modifier = Modifier.align(Alignment.CenterStart)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri",
+                     tint = MaterialTheme.colorScheme.onSurface)
             }
-            Column(Modifier.weight(1f)) {
-                Text("Yeni grup", fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                     color = MaterialTheme.colorScheme.onBackground)
-                Text(
-                    if (viewModel.groupPicked.isEmpty()) "Ad ver, kişileri seç"
-                    else "${viewModel.groupPicked.size} kişi seçildi",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        OutlinedTextField(
-            value = viewModel.groupName,
-            onValueChange = viewModel::onGroupNameChange,
-            label = { Text("Grup adı") },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        )
-
-        OutlinedTextField(
-            value = viewModel.peopleQuery,
-            onValueChange = viewModel::onPeopleQueryChange,
-            placeholder = { Text("Kişi ara…") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-        )
-
-        Box(Modifier.weight(1f)) {
-            LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(viewModel.filteredPeople, key = { it.id }) { u ->
-                    val secili = u.id in viewModel.groupPicked
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
-                            .clickable { viewModel.toggleGroupPick(u.id) }
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(checked = secili, onCheckedChange = { viewModel.toggleGroupPick(u.id) })
-                        Avatar(u.avatarMediaId, u.fullName, size = 38.dp)
-                        Spacer(Modifier.size(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(u.fullName, fontWeight = FontWeight.SemiBold,
-                                 style = MaterialTheme.typography.bodyLarge,
-                                 color = MaterialTheme.colorScheme.onSurface)
-                            viewModel.departmentName(u.id)?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall,
-                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+            Text(
+                "Yeni Grup",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.align(Alignment.Center),
+            )
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) {
+                if (viewModel.groupBusy) {
+                    CircularProgressIndicator(strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary,
+                                              modifier = Modifier.size(18.dp))
+                } else {
+                    // Grup TEK KİŞİYLE de kurulabilir (sonradan üye eklenir) — yalnız ad zorunlu.
+                    val etkin = viewModel.groupName.isNotBlank()
+                    TextButton(onClick = { viewModel.createGroup(onCreated) }, enabled = etkin) {
+                        Text(
+                            "Oluştur",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (etkin) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
         }
 
+        // ── Grup adı: kesikli-kenarlıklı foto yer tutucusu + "GRUP ADI" etiketli kutu ────
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DashedPhotoCircle()
+            Spacer(Modifier.size(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "GRUP ADI",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(4.dp))
+                OutlinedTextField(
+                    value = viewModel.groupName,
+                    onValueChange = viewModel::onGroupNameChange,
+                    placeholder = { Text("Grup adı", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(13.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.primary,
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        // ── Kişi ara ──────────────────────────────────────────────────────────────────
+        OutlinedTextField(
+            value = viewModel.peopleQuery,
+            onValueChange = viewModel::onPeopleQueryChange,
+            placeholder = { Text("Kişi ara", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = MaterialTheme.colorScheme.outline,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            ),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        )
+
+        // ── Seçilen kişiler şeridi (Figma'da yok ama seçim geri bildirimi kaybolmasın diye
+        // korunan bilinçli bir ek — üst bardaki eski "N kişi seçildi" alt yazısının yerini
+        // aldı). `people` (TAM liste) kullanılıyor: arama süzgeci uygulansa bile seçili kişi
+        // şeritte kaybolmamalı.
+        val secilenler = viewModel.people.filter { it.id in viewModel.groupPicked }
+        if (secilenler.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(secilenler, key = { it.id }) { u ->
+                    SecilenKisiCipi(u) { viewModel.toggleGroupPick(u.id) }
+                }
+            }
+        }
+
+        Text(
+            "KEŞFET" + if (secilenler.isNotEmpty()) " · ${secilenler.size} seçili" else "",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.6.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 6.dp),
+        )
+
         viewModel.errorMessage?.let {
             Text(it, color = MaterialTheme.colorScheme.error,
                  style = MaterialTheme.typography.bodySmall,
-                 modifier = Modifier.padding(horizontal = 16.dp))
+                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp))
         }
 
-        // Grup TEK KİŞİYLE de kurulabilir (sonradan üye eklenir) — bu yüzden yalnız ad zorunlu.
-        Button(
-            onClick = { viewModel.createGroup(onCreated) },
-            enabled = viewModel.groupName.isNotBlank() && !viewModel.groupBusy,
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+        Box(Modifier.weight(1f)) {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(viewModel.filteredPeople, key = { it.id }) { u ->
+                    val secili = u.id in viewModel.groupPicked
+                    KisiSatiri(
+                        user = u,
+                        secili = secili,
+                        // Figma "Bölüm · N. sınıf" istiyor ama sınıf bilgisi bu ekranın VM'inde
+                        // yok (icat edilmedi) — bölüm adıyla yetinildi, öğretmende önüne rol eklendi.
+                        subtitle = if (u.role == "teacher") {
+                            viewModel.departmentName(u.id)?.let { "Öğretmen · $it" } ?: "Öğretmen"
+                        } else {
+                            viewModel.departmentName(u.id)
+                        },
+                        onClick = { viewModel.toggleGroupPick(u.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Grup fotoğrafı yer tutucusu — salt dekoratif (VM'de fotoğraf yükleme akışı YOK, icat edilmedi). */
+@Composable
+private fun DashedPhotoCircle() {
+    val kenar = MaterialTheme.colorScheme.outline
+    Box(
+        Modifier
+            .size(64.dp)
+            .drawBehind {
+                drawCircle(
+                    color = kenar,
+                    style = Stroke(
+                        width = 1.4.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
+                    ),
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Filled.CameraAlt, contentDescription = null, tint = kenar, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** Seçilen kişiler şeridindeki tek kişi: avatar + ad + sağ üst kaldırma rozeti. */
+@Composable
+private fun SecilenKisiCipi(user: UserDto, onRemove: () -> Unit) {
+    Column(
+        modifier = Modifier.width(56.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box {
+            Avatar(user.avatarMediaId, user.fullName, size = 52.dp)
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .size(18.dp)
+                    .background(MaterialTheme.colorScheme.surface, CircleShape)
+                    .border(1.2.dp, Coral, CircleShape)
+                    .clickable { onRemove() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.Close, contentDescription = "Seçimi kaldır", tint = Coral,
+                     modifier = Modifier.size(11.dp))
+            }
+        }
+        Spacer(Modifier.size(4.dp))
+        Text(
+            user.fullName.substringBefore(" "),
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Keşfet listesindeki kişi kartı: beyaz kart + gölge, sağda dolu/boş seçim dairesi. */
+@Composable
+private fun KisiSatiri(user: UserDto, secili: Boolean, subtitle: String?, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .shadow(elevation = 3.dp, shape = RoundedCornerShape(15.dp), clip = false)
+            .clip(RoundedCornerShape(15.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Avatar(user.avatarMediaId, user.fullName, size = 42.dp)
+        Spacer(Modifier.size(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                user.fullName,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.size(8.dp))
+        Box(
+            Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .then(
+                    if (secili) Modifier.background(MaterialTheme.colorScheme.primary)
+                    else Modifier.border(1.6.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                ),
+            contentAlignment = Alignment.Center,
         ) {
-            if (viewModel.groupBusy) {
-                CircularProgressIndicator(strokeWidth = 2.dp, color = Color.White,
-                                          modifier = Modifier.size(18.dp))
-            } else {
-                Text("Grubu kur")
+            if (secili) {
+                Icon(Icons.Filled.Check, contentDescription = null,
+                     tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
             }
         }
     }
@@ -179,7 +362,7 @@ fun GroupMembersSheet(viewModel: MessagesViewModel) {
                 }
                 if (grupMu && viewModel.amGroupAdmin) {
                     IconButton(onClick = { eklemeAcik = true }) {
-                        Icon(Icons.Filled.PersonAdd, contentDescription = "Üye ekle", tint = Brand)
+                        Icon(Icons.Filled.PersonAdd, contentDescription = "Üye ekle", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
                 if (grupMu) {
@@ -276,8 +459,8 @@ private fun UyeSatiri(
                  style = MaterialTheme.typography.bodyLarge)
             // Grupta 'admin' = yönetici. Ders odasında rol academic olayından gelir (teacher/student).
             when (member.role) {
-                "admin" -> Text("Yönetici", style = MaterialTheme.typography.bodySmall, color = Brand)
-                "teacher" -> Text("Öğretmen", style = MaterialTheme.typography.bodySmall, color = Brand)
+                "admin" -> Text("Yönetici", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                "teacher" -> Text("Öğretmen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 "student" -> Text("Öğrenci", style = MaterialTheme.typography.bodySmall,
                                   color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

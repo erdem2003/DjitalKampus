@@ -53,7 +53,6 @@ import androidx.compose.ui.unit.sp
 import com.bitirmeprojesi.universitynet.data.network.dto.MessageDto
 import com.bitirmeprojesi.universitynet.data.network.dto.ReactionDto
 
-private val Brand = Color(0xFF6A5AE0)
 
 /** Baloncuğa uzun basınca çıkan emoji paleti. Küme İSTEMCİDE — sunucu emoji bilmez (F11). */
 private val EMOJI_PALETI = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
@@ -88,7 +87,7 @@ fun MessageActionSheet(viewModel: MessagesViewModel, message: MessageDto) {
                         Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(if (secili) Brand.copy(alpha = 0.18f) else Color.Transparent)
+                            .background(if (secili) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
                             // Seçili emojiye tekrar dokunmak tepkiyi KALDIRIR (VM karar verir).
                             .clickable { viewModel.toggleReaction(message.id, emoji) },
                         contentAlignment = Alignment.Center,
@@ -205,7 +204,7 @@ fun ForwardDialog(viewModel: MessagesViewModel) {
         },
         confirmButton = {
             if (viewModel.forwardBusy) {
-                CircularProgressIndicator(color = Brand, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
             } else {
                 TextButton(
                     onClick = { viewModel.forwardTo(secilenler) },
@@ -240,11 +239,11 @@ fun ReplyStrip(message: MessageDto, senderLabel: String, onCancel: () -> Unit) {
             .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(width = 3.dp, height = 34.dp).background(Brand, RoundedCornerShape(2.dp)))
+        Box(Modifier.size(width = 3.dp, height = 34.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
         Spacer(Modifier.size(8.dp))
         Column(Modifier.weight(1f)) {
             Text(senderLabel, style = MaterialTheme.typography.labelMedium,
-                 fontWeight = FontWeight.SemiBold, color = Brand)
+                 fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
             Text(
                 message.content?.take(80) ?: mediaEtiketi(message.mediaKind),
                 style = MaterialTheme.typography.bodySmall,
@@ -280,7 +279,7 @@ fun QuotedPreview(message: MessageDto, isMine: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(width = 3.dp, height = 28.dp)
-            .background(if (isMine) Color.White else Brand, RoundedCornerShape(2.dp)))
+            .background(if (isMine) Color.White else MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
         Spacer(Modifier.size(8.dp))
         Column {
             Text(
@@ -323,12 +322,12 @@ fun ReactionChips(reactions: List<ReactionDto>, onToggle: (String) -> Unit) {
                 Modifier
                     .clip(RoundedCornerShape(14.dp))
                     .background(
-                        if (r.mine) Brand.copy(alpha = 0.18f)
+                        if (r.mine) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
                         else MaterialTheme.colorScheme.surface
                     )
                     .border(
                         width = if (r.mine) 1.dp else 0.5.dp,
-                        color = if (r.mine) Brand else MaterialTheme.colorScheme.outlineVariant,
+                        color = if (r.mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                         shape = RoundedCornerShape(14.dp),
                     )
                     .clickable { onToggle(r.emoji) }
@@ -342,7 +341,7 @@ fun ReactionChips(reactions: List<ReactionDto>, onToggle: (String) -> Unit) {
                         r.count.toString(),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (r.mine) Brand else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (r.mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

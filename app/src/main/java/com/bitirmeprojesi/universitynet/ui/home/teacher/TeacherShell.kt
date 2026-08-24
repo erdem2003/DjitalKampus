@@ -27,7 +27,7 @@ import com.bitirmeprojesi.universitynet.ui.messages.MessagesScreen
 import com.bitirmeprojesi.universitynet.ui.messages.MessagesViewModel
 import com.bitirmeprojesi.universitynet.ui.messages.PeopleScreen
 import com.bitirmeprojesi.universitynet.ui.market.MarketScreen
-import com.bitirmeprojesi.universitynet.ui.settings.AyarlarScreen
+import com.bitirmeprojesi.universitynet.ui.settings.SettingsScreen
 
 // Ana Sayfa · Sohbetler · Rehber · Verdiğim Dersler · Pazar · Ayarlar.
 private val TEACHER_TABS = listOf(
@@ -69,7 +69,7 @@ fun TeacherShell(onLoggedOut: () -> Unit) {
                 4 -> MarketScreen(onSaticiyaMesaj = { satici ->
                         messagesVm.openDmWithId(satici) { selected = 1 }
                     })
-                5 -> AyarlarScreen(onLoggedOut)
+                5 -> SettingsScreen(onLoggedOut)
             }
         }
     }

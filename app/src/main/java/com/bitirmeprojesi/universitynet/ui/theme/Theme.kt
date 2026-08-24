@@ -1,6 +1,5 @@
 package com.bitirmeprojesi.universitynet.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -38,9 +37,13 @@ private val DarkColors = darkColorScheme(
     errorContainer = Color(0xFF930006), onErrorContainer = Color(0xFFFFDAD5),
 )
 
+// FEAT-B-MODERN — 2026-08-24: tasarım yönü C (koyu) → B (Modern, açık) değişti; kullanıcı
+// koyu temayı beklediği gibi bulmadı. Varsayılan artık AÇIK (sabit false, isSystemInDarkTheme
+// DEĞİL — marka kimliği her cihazda aynı kalsın). Koyu şema hâlâ tanımlı duruyor (ileride
+// ayarlardan tema seçimi eklenirse parametre zaten hazır).
 @Composable
 fun UniversityNetTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(

@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Sistem panosunun sekmeleri. Sıra ekrandaki sırayla aynı. */
-enum class SistemSekmesi { SERVISLER, ASISTAN, INDEKS, VERI }
+enum class SystemTab { SERVICES, ASSISTANT, INDEX, DATA }
 
 /**
  * Admin "Sistem" panosu — altı ayrı servisin işletim verisini toplar.
@@ -42,7 +42,7 @@ enum class SistemSekmesi { SERVISLER, ASISTAN, INDEKS, VERI }
  * tüm panoyu karartmaz (zaten "kim düştü" sorusunun cevabı da bu panoda).
  */
 @HiltViewModel
-class SistemViewModel @Inject constructor(
+class SystemViewModel @Inject constructor(
     private val assistant: AssistantRepository,
     private val media: MediaRepository,
     private val notifications: NotificationRepository,
@@ -52,7 +52,7 @@ class SistemViewModel @Inject constructor(
     private val directory: DirectoryRepository,
 ) : ViewModel() {
 
-    var sekme by mutableStateOf(SistemSekmesi.SERVISLER)
+    var sekme by mutableStateOf(SystemTab.SERVICES)
         private set
 
     // ── Sekme verileri ───────────────────────────────────────────────────────
@@ -83,13 +83,13 @@ class SistemViewModel @Inject constructor(
     var coursesById by mutableStateOf<Map<String, String>>(emptyMap())
         private set
 
-    private val yuklendi = mutableSetOf<SistemSekmesi>()
+    private val yuklendi = mutableSetOf<SystemTab>()
 
-    init { selectTab(SistemSekmesi.SERVISLER) }
+    init { selectTab(SystemTab.SERVICES) }
 
     fun clearMessage() { mesaj = null; error = null }
 
-    fun selectTab(yeni: SistemSekmesi) {
+    fun selectTab(yeni: SystemTab) {
         sekme = yeni
         if (yuklendi.add(yeni)) load(yeni)          // ilk açılış → çek; sonrakiler saklıdan
     }
@@ -97,27 +97,27 @@ class SistemViewModel @Inject constructor(
     /** Yenile düğmesi: AÇIK sekmeyi zorla tazeler (diğerleri saklı kalır). */
     fun refresh() = load(sekme)
 
-    private fun load(hedef: SistemSekmesi) {
+    private fun load(hedef: SystemTab) {
         loading = true; error = null
         viewModelScope.launch {
             when (hedef) {
-                SistemSekmesi.SERVISLER -> servisler = system.durumlar()
+                SystemTab.SERVICES -> servisler = system.durumlar()
 
-                SistemSekmesi.ASISTAN -> {
+                SystemTab.ASSISTANT -> {
                     assistant.adminUsage()
                         .onSuccess { usage = it }
                         .onFailure { error = apiErrorMessage(it) }
                     ensureNames()
                 }
 
-                SistemSekmesi.INDEKS -> {
+                SystemTab.INDEX -> {
                     assistant.adminIndexJobs()
                         .onSuccess { jobs = it }
                         .onFailure { error = apiErrorMessage(it) }
                     ensureCourses()
                 }
 
-                SistemSekmesi.VERI -> {
+                SystemTab.DATA -> {
                     // Üç bağımsız servis → PARALEL. Sırayla yapılsaydı ekran üç ağ turu
                     // boyunca boş kalırdı ve biri yavaşsa diğerleri de beklerdi.
                     val d = async { media.adminStorage() }

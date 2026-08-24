@@ -55,7 +55,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -77,11 +76,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -94,9 +96,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -126,10 +131,10 @@ import com.bitirmeprojesi.universitynet.data.network.dto.RoomDto
 import com.bitirmeprojesi.universitynet.di.NetworkModule
 import com.bitirmeprojesi.universitynet.ui.common.Avatar
 import com.bitirmeprojesi.universitynet.ui.common.ProfileSheet
+import com.bitirmeprojesi.universitynet.ui.theme.BrandDeep
 import kotlinx.coroutines.delay
 import java.io.File
 
-private val Brand = Color(0xFF6A5AE0)
 
 /**
  * Sohbet ekranı (öğrenci/öğretmen home içeriği). selectedRoom yoksa oda listesi, varsa sohbet.
@@ -171,100 +176,190 @@ fun MessagesScreen(
 // ── Oda listesi ("Sohbetlerim") ──────────────────────────────────────────────
 @Composable
 private fun RoomList(viewModel: MessagesViewModel, onLoggedOut: () -> Unit, showLogout: Boolean) {
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 20.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Sohbetler", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                Text("Ders odalarındaki mesajlar", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            // Bana bahsedilenler (Blok 4.1) — sohbet listesinden tek dokunuşla.
-            IconButton(onClick = viewModel::openMentions) {
-                Icon(Icons.Filled.AlternateEmail, contentDescription = "Bana bahsedilenler", tint = Brand)
-            }
-            IconButton(onClick = viewModel::startGroupCreate) {
-                Icon(Icons.Filled.GroupAdd, contentDescription = "Yeni grup", tint = Brand)
-            }
-            if (showLogout) {
-                IconButton(onClick = { viewModel.logout(onLoggedOut) }) {
-                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Çıkış yap", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-
-        // Arama — Keşfet'teki kutunun aynısı; oda adı/kişi adı + son mesaj metninde arar (mobilde süzülür).
-        OutlinedTextField(
-            value = viewModel.roomQuery,
-            // Tek kutu iki aramayı birden besler: yerel (oda/kişi adı) + sunucu (mesaj geçmişi).
-            onValueChange = viewModel::onRoomSearchChange,
-            placeholder = { Text("Sohbetlerde ve mesajlarda ara…") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = {
-                if (viewModel.roomQuery.isNotBlank()) {
-                    IconButton(onClick = { viewModel.onRoomSearchChange("") }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Aramayı temizle")
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-        )
-
-        Box(Modifier.fillMaxSize()) {
-            val odalar = viewModel.filteredRooms
-            when {
-                viewModel.isLoading && viewModel.rooms.isEmpty() ->
-                    CircularProgressIndicator(color = Brand, modifier = Modifier.align(Alignment.Center))
-
-                viewModel.errorMessage != null && viewModel.rooms.isEmpty() ->
-                    CenterText(viewModel.errorMessage!!, MaterialTheme.colorScheme.error)
-
-                viewModel.rooms.isEmpty() ->
-                    CenterIconText(Icons.Outlined.ChatBubbleOutline, "Henüz sohbet yok.\nBir derse kaydedildiğinde odası burada görünür.\nSağ üstteki düğmeyle grup kurabilirsin.")
-
-                // Ad eşleşmesi olmasa bile MESAJ sonucu olabilir → o durumda liste çizilir.
-                odalar.isEmpty() && viewModel.searchResults.isEmpty() ->
-                    CenterIconText(Icons.Outlined.ChatBubbleOutline, "Aramaya uyan sohbet yok.")
-
-                else -> LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(odalar, key = { it.id }) { r ->
-                        RoomRow(
-                            room = r,
-                            title = viewModel.displayName(r),
-                            avatarMediaId = viewModel.roomAvatarMediaId(r),
-                            preview = if (viewModel.isTyping(r.id)) "yazıyor…" else viewModel.lastMessagePreview(r),
-                            typing = viewModel.isTyping(r.id),
-                            online = viewModel.isPeerOnline(r),
-                            muted = viewModel.isMuted(r),
-                        ) { viewModel.openRoom(r) }
-                    }
-
-                    // F12: mobildeki süzme yalnız YÜKLÜ son mesaja bakabiliyor; geçmişte arama
-                    // ancak sunucuda mümkün. İki sonuç aynı listede birleşir — üstte sohbetler,
-                    // altta o metnin geçtiği mesajlar.
-                    if (viewModel.searchResults.isNotEmpty()) {
-                        item(key = "mesaj-basligi") {
+    // FEAT-B-MODERN — Figma "B · Sohbetler" (node 18:2, açık tema). Yön "C — Alternatif"
+    // (koyu) tasarımdan "B — Modern" (açık)'a değişti. Farklar: (1) arama kutusu artık
+    // gradyan hero'nun İÇİNDE, yarı saydam beyaz zeminle; önceden hero'nun altında ayrı bir
+    // OutlinedTextField'dı. (2) oda satırları artık TEK büyük beyaz kart içinde ayraçlarla
+    // ayrılıyor; önceden her satır kendi yuvarlatılmış kartıydı. VM bağlantıları
+    // (roomQuery/filteredRooms/openRoom/displayName/…) DOKUNULMADAN aynen korundu.
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp))
+                    .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, BrandDeep)))
+                    .padding(start = 22.dp, end = 14.dp, top = 26.dp, bottom = 20.dp),
+            ) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
                             Text(
-                                "Mesajlarda",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 8.dp, start = 4.dp),
+                                "Sohbetler",
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.6).sp,
+                                color = Color.White,
+                            )
+                            val okunmamisToplam = viewModel.rooms.sumOf { it.unreadCount }
+                            Text(
+                                if (okunmamisToplam > 0) "$okunmamisToplam okunmamış sohbet" else "Ders odalarındaki mesajlar",
+                                fontSize = 12.sp,
+                                color = Color.White.copy(alpha = 0.78f),
                             )
                         }
-                        items(viewModel.searchResults, key = { "arama-" + it.id }) { s ->
-                            SearchResultRow(s) { viewModel.openSearchResult(s) }
+                        // Bana bahsedilenler (Blok 4.1) — sohbet listesinden tek dokunuşla.
+                        HeroIconButton(Icons.Filled.AlternateEmail, "Bana bahsedilenler", viewModel::openMentions)
+                        Spacer(Modifier.size(8.dp))
+                        HeroIconButton(Icons.Filled.Edit, "Yeni grup", viewModel::startGroupCreate)
+                        if (showLogout) {
+                            Spacer(Modifier.size(8.dp))
+                            HeroIconButton(Icons.AutoMirrored.Filled.ExitToApp, "Çıkış yap") { viewModel.logout(onLoggedOut) }
+                        }
+                    }
+                    Spacer(Modifier.size(16.dp))
+                    // Arama — İŞLEVİ aynı (oda/kişi adı MOBİLDE + sunucudaki mesaj geçmişinde
+                    // arama), yalnız Figma'da yeri hero'nun içi + yarı saydam beyaz zemin.
+                    // NOT: `pazarAlanRenkleri()` burada KULLANILMADI — o opak `colorScheme.surface`
+                    // zemin üretiyor (Pazar'ın beyaz arka planı için), Figma ise bu kutuda saydam
+                    // beyaz camsı zemin istiyor → renkler doğrudan spec'teki değerlerle verildi.
+                    OutlinedTextField(
+                        value = viewModel.roomQuery,
+                        // Tek kutu iki aramayı birden besler: yerel (oda/kişi adı) + sunucu (mesaj geçmişi).
+                        onValueChange = viewModel::onRoomSearchChange,
+                        placeholder = { Text("Sohbet veya kişi ara", color = Color.White.copy(alpha = 0.85f)) },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.85f)) },
+                        trailingIcon = {
+                            if (viewModel.roomQuery.isNotBlank()) {
+                                IconButton(onClick = { viewModel.onRoomSearchChange("") }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Aramayı temizle", tint = Color.White)
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color.White.copy(alpha = 0.18f),
+                            unfocusedContainerColor = Color.White.copy(alpha = 0.18f),
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            cursorColor = Color.White,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            // NOT (bilinçli sapma): Figma'da gradyanın altında "Tümü / Dersler / Gruplar /
+            // Kişiler" filtre çipleri var ama `MessagesViewModel`'de karşılığı bir filtre
+            // state'i YOK (yalnız arama var) — görev talimatı gereği icat edilmedi, atlandı.
+
+            Box(Modifier.fillMaxSize()) {
+                val odalar = viewModel.filteredRooms
+                when {
+                    viewModel.isLoading && viewModel.rooms.isEmpty() ->
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.Center))
+
+                    viewModel.errorMessage != null && viewModel.rooms.isEmpty() ->
+                        CenterText(viewModel.errorMessage!!, MaterialTheme.colorScheme.error)
+
+                    viewModel.rooms.isEmpty() ->
+                        CenterIconText(Icons.Outlined.ChatBubbleOutline, "Henüz sohbet yok.\nBir derse kaydedildiğinde odası burada görünür.\nSağ üstteki düğmeyle grup kurabilirsin.")
+
+                    // Ad eşleşmesi olmasa bile MESAJ sonucu olabilir → o durumda liste çizilir.
+                    odalar.isEmpty() && viewModel.searchResults.isEmpty() ->
+                        CenterIconText(Icons.Outlined.ChatBubbleOutline, "Aramaya uyan sohbet yok.")
+
+                    else -> LazyColumn(contentPadding = PaddingValues(16.dp)) {
+                        if (odalar.isNotEmpty()) {
+                            // Figma: tüm oda satırları TEK büyük beyaz kart içinde, aralarında
+                            // ince ayraç. Oda sayısı sınırlı olduğu için (kullanıcının derse
+                            // kaydı + kurduğu gruplar) kartın kendisi TEK lazy item — ayrı bir
+                            // satır-başına-gölge hilesine gerek kalmadı.
+                            item(key = "oda-karti-basi") {
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .shadow(elevation = 8.dp, shape = RoundedCornerShape(22.dp), clip = false)
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(MaterialTheme.colorScheme.surface),
+                                ) {
+                                    odalar.forEachIndexed { index, r ->
+                                        RoomRow(
+                                            room = r,
+                                            title = viewModel.displayName(r),
+                                            avatarMediaId = viewModel.roomAvatarMediaId(r),
+                                            preview = if (viewModel.isTyping(r.id)) "yazıyor…" else viewModel.lastMessagePreview(r),
+                                            typing = viewModel.isTyping(r.id),
+                                            online = viewModel.isPeerOnline(r),
+                                            muted = viewModel.isMuted(r),
+                                        ) { viewModel.openRoom(r) }
+                                        // Son satırdan sonra ayraç yok (kartın alt kenarı zaten var).
+                                        if (index != odalar.lastIndex) {
+                                            HorizontalDivider(
+                                                color = MaterialTheme.colorScheme.outlineVariant,
+                                                thickness = 1.dp,
+                                                // Sol girinti avatar genişliği kadar (50dp + 16dp yatay padding + 13dp boşluk).
+                                                modifier = Modifier.padding(start = 79.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // F12: mobildeki süzme yalnız YÜKLÜ son mesaja bakabiliyor; geçmişte arama
+                        // ancak sunucuda mümkün. İki sonuç aynı listede birleşir — üstte sohbetler,
+                        // altta o metnin geçtiği mesajlar.
+                        if (viewModel.searchResults.isNotEmpty()) {
+                            item(key = "mesaj-basligi") {
+                                Text(
+                                    "Mesajlarda",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 16.dp, bottom = 6.dp, start = 4.dp),
+                                )
+                            }
+                            items(viewModel.searchResults, key = { "arama-" + it.id }) { s ->
+                                SearchResultRow(s) { viewModel.openSearchResult(s) }
+                                Spacer(Modifier.size(8.dp))
+                            }
                         }
                     }
                 }
             }
         }
+
+        // Figma FAB — üstteki kalem ikonuyla AYNI aksiyon (yeni grup). Figma'da aksiyon iki
+        // yerde tekrar ediyor (hero'daki ikon + FAB); VM'de tek bir "yeni sohbet" karşılığı
+        // (`startGroupCreate`) olduğu için ikisi de ona bağlandı — ikinci bir aksiyon icat edilmedi.
+        FloatingActionButton(
+            onClick = viewModel::startGroupCreate,
+            shape = RoundedCornerShape(20.dp),
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+        ) {
+            Icon(Icons.Filled.Edit, contentDescription = "Yeni grup")
+        }
+    }
+}
+
+/** Sohbetler başlığındaki gradient hero üzerinde kullanılan yarı saydam beyaz ikon butonu
+ *  (Pazar galeri butonuyla aynı desen — `MarketGalleryButton`'ın yuvarlak karşılığı). */
+@Composable
+private fun HeroIconButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.18f)),
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -351,24 +446,25 @@ private fun RoomRow(
     // Avatar DM'de kişinin, GRUPTA grubun kendi fotoğrafı (F13); ders odasında ikon kalır
     // (görünümünü kullanıcı yönetmiyor, üyeliği bile academic olaylarından geliyor).
     val avatarliMi = isDm || room.type == "group"
+    // FEAT-B-MODERN — satır artık kendi kartını çizmiyor: RoomList tüm satırları TEK büyük
+    // beyaz kartın içine koyup aralarına ayraç ekliyor (Figma "B" tasarımı). Burada yalnız
+    // tıklama alanı + iç boşluk kaldı; zemin/gölge/köşe RoomList'in kartında.
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
             .clickable { onClick() }
-            .padding(14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (avatarliMi) {
             Box {
-                Avatar(avatarMediaId, title, size = 44.dp)
+                Avatar(avatarMediaId, title, size = 50.dp)
                 if (online) {
                     // Çevrimiçi noktası — avatarın sağ altında, zeminle çerçevelenmiş (WhatsApp deseni)
                     Box(
                         Modifier
                             .align(Alignment.BottomEnd)
-                            .size(13.dp)
+                            .size(14.dp)
                             .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(7.dp))
                             .padding(2.dp)
                             .background(Color(0xFF22C55E), RoundedCornerShape(5.dp)),
@@ -377,14 +473,21 @@ private fun RoomRow(
             }
         } else {
             Box(
-                Modifier.size(44.dp).background(Brand.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
+                Modifier.size(50.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, tint = Brand, modifier = Modifier.size(22.dp)) }
+            ) { Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp)) }
         }
-        Spacer(Modifier.size(12.dp))
+        Spacer(Modifier.size(13.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 // F16: sessize alınmış sohbet — rozet yine görünür, yalnız PUSH susar.
                 if (muted) {
                     Spacer(Modifier.size(5.dp))
@@ -395,7 +498,7 @@ private fun RoomRow(
             // Önizleme varsa son mesaj, yoksa oda türü ("Ders sohbeti" vb.)
             Text(
                 preview.ifBlank { roomTypeTr(room.type) },
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = 13.sp,
                 color = if (typing) Color(0xFF22C55E) else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -407,15 +510,16 @@ private fun RoomRow(
         Column(horizontalAlignment = Alignment.End) {
             Text(
                 saatKisa(room.lastMessageAt),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (room.unreadCount > 0) Brand else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (room.unreadCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (room.unreadCount > 0) {
                 Spacer(Modifier.size(4.dp))
                 Box(
                     Modifier
                         .defaultMinSize(minWidth = 22.dp, minHeight = 22.dp)
-                        .background(Brand, RoundedCornerShape(11.dp))
+                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(11.dp))
                         .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -575,12 +679,12 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
             if (room.type == "course") {
                 Box(
                     Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
-                        .background(Brand.copy(alpha = 0.14f))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
                         .clickable { basligaDokun() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null,
-                         tint = Brand, modifier = Modifier.size(20.dp))
+                         tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                 }
             } else {
                 Box(Modifier.clickable { basligaDokun() }) {
@@ -642,10 +746,10 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
             // yoklama, özet gibi bambaşka bir akış işliyor.
             if (room.type != "course") {
                 IconButton(onClick = { arama.aramaBaslat(room.id, video = false) }) {
-                    Icon(Icons.Filled.Call, contentDescription = "Sesli ara", tint = Brand)
+                    Icon(Icons.Filled.Call, contentDescription = "Sesli ara", tint = MaterialTheme.colorScheme.primary)
                 }
                 IconButton(onClick = { arama.aramaBaslat(room.id, video = true) }) {
-                    Icon(Icons.Filled.Videocam, contentDescription = "Görüntülü ara", tint = Brand)
+                    Icon(Icons.Filled.Videocam, contentDescription = "Görüntülü ara", tint = MaterialTheme.colorScheme.primary)
                 }
             }
             // Sohbet içinde metin arama (F12) — gerisi ⋮ menüsünde.
@@ -661,14 +765,14 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                 DropdownMenu(expanded = menuAcik, onDismissRequest = { menuAcik = false }) {
                     DropdownMenuItem(
                         text = { Text("Medya") },
-                        leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null, tint = Brand) },
+                        leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null, tint = MaterialTheme.colorScheme.primary) },
                         onClick = { menuAcik = false; viewModel.openGallery() },
                     )
                     DropdownMenuItem(
                         text = { Text(if (viewModel.isMuted(room)) "Sessizliği kaldır" else "Sessize al") },
                         leadingIcon = {
                             Icon(if (viewModel.isMuted(room)) Icons.Filled.Notifications
-                                 else Icons.Filled.NotificationsOff, null, tint = Brand)
+                                 else Icons.Filled.NotificationsOff, null, tint = MaterialTheme.colorScheme.primary)
                         },
                         onClick = { menuAcik = false; viewModel.toggleMute(room) },
                     )
@@ -677,7 +781,7 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                     if (viewModel.isGroupRoom && viewModel.amGroupAdmin) {
                         DropdownMenuItem(
                             text = { Text("Grubu düzenle") },
-                            leadingIcon = { Icon(Icons.Filled.Edit, null, tint = Brand) },
+                            leadingIcon = { Icon(Icons.Filled.Edit, null, tint = MaterialTheme.colorScheme.primary) },
                             onClick = { menuAcik = false; viewModel.openGroupEdit() },
                         )
                     }
@@ -710,7 +814,7 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 viewModel.isLoading && viewModel.messages.isEmpty() ->
-                    CircularProgressIndicator(color = Brand, modifier = Modifier.align(Alignment.Center))
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.Center))
                 viewModel.messages.isEmpty() ->
                     CenterIconText(Icons.Outlined.ChatBubbleOutline, "Henüz mesaj yok.\nİlk mesajı sen yaz.")
                 else -> LazyColumn(
@@ -776,7 +880,7 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                 if (!recording) {
                     Box {
                         IconButton(onClick = { attachMenu = true }, enabled = !viewModel.isSending) {
-                            Icon(Icons.Filled.AttachFile, contentDescription = "Ek", tint = Brand)
+                            Icon(Icons.Filled.AttachFile, contentDescription = "Ek", tint = MaterialTheme.colorScheme.primary)
                         }
                         AttachMenu(
                             expanded = attachMenu,
@@ -813,7 +917,7 @@ private fun ChatView(viewModel: MessagesViewModel, room: RoomDto) {
                         onClick = { viewModel.send(draft) },
                         enabled = !viewModel.isSending,
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Gönder", tint = Brand)
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Gönder", tint = MaterialTheme.colorScheme.primary)
                     }
                 } else {
                     MicButton(
@@ -887,12 +991,12 @@ private fun PinnedBanner(content: String?, canUnpin: Boolean, onClick: () -> Uni
     Row(
         Modifier
             .fillMaxWidth()
-            .background(Brand.copy(alpha = 0.10f))
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
             .clickable { onClick() }
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.PushPin, contentDescription = null, tint = Brand, modifier = Modifier.size(16.dp))
+        Icon(Icons.Filled.PushPin, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
         Spacer(Modifier.size(8.dp))
         Text(
             content?.ifBlank { "Sabitlenmiş mesaj" } ?: "Sabitlenmiş mesaj",
@@ -946,7 +1050,7 @@ private fun ChatSearchBar(viewModel: MessagesViewModel) {
         // "n / toplam" ve iki ok: ↑ geçmişe, ↓ bugüne. Uçlarda ok pasifleşir (başa sarmaz).
         when {
             viewModel.searchBusy ->
-                CircularProgressIndicator(color = Brand, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
 
             yeterliSorgu && toplam == 0 ->
                 Text("0", style = MaterialTheme.typography.labelMedium,
@@ -957,7 +1061,7 @@ private fun ChatSearchBar(viewModel: MessagesViewModel) {
                     "${viewModel.searchIndex + 1}/$toplam",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = Brand,
+                    color = MaterialTheme.colorScheme.primary,
                 )
                 // ↑ = daha eski (index artar) — en eskideyken pasif.
                 IconButton(
@@ -1023,7 +1127,7 @@ private fun MediaGalleryDialog(viewModel: MessagesViewModel, onImageClick: (Stri
             when {
                 viewModel.galleryLoading ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = Brand)
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     }
                 viewModel.galleryItems.isEmpty() ->
                     CenterIconText(Icons.Filled.PhotoLibrary, "Bu sohbette paylaşılan medya yok.")
@@ -1056,7 +1160,7 @@ private fun MediaGalleryDialog(viewModel: MessagesViewModel, onImageClick: (Stri
                                 )
                             } else {
                                 Icon(kindIcon(m.mediaKind ?: "file"), contentDescription = null,
-                                     tint = Brand, modifier = Modifier.size(28.dp))
+                                     tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                             }
                         }
                     }
@@ -1140,15 +1244,15 @@ private fun AttachMenu(
     onAudio: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(text = { Text("Fotoğraf") }, leadingIcon = { Icon(Icons.Filled.Photo, null, tint = Brand) },
+        DropdownMenuItem(text = { Text("Fotoğraf") }, leadingIcon = { Icon(Icons.Filled.Photo, null, tint = MaterialTheme.colorScheme.primary) },
             onClick = { onDismiss(); onPhoto() })
-        DropdownMenuItem(text = { Text("Video") }, leadingIcon = { Icon(Icons.Filled.Videocam, null, tint = Brand) },
+        DropdownMenuItem(text = { Text("Video") }, leadingIcon = { Icon(Icons.Filled.Videocam, null, tint = MaterialTheme.colorScheme.primary) },
             onClick = { onDismiss(); onVideo() })
-        DropdownMenuItem(text = { Text("Kamera") }, leadingIcon = { Icon(Icons.Filled.PhotoCamera, null, tint = Brand) },
+        DropdownMenuItem(text = { Text("Kamera") }, leadingIcon = { Icon(Icons.Filled.PhotoCamera, null, tint = MaterialTheme.colorScheme.primary) },
             onClick = { onDismiss(); onCamera() })
-        DropdownMenuItem(text = { Text("Belge") }, leadingIcon = { Icon(Icons.Filled.InsertDriveFile, null, tint = Brand) },
+        DropdownMenuItem(text = { Text("Belge") }, leadingIcon = { Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary) },
             onClick = { onDismiss(); onDocument() })
-        DropdownMenuItem(text = { Text("Ses") }, leadingIcon = { Icon(Icons.Filled.AudioFile, null, tint = Brand) },
+        DropdownMenuItem(text = { Text("Ses") }, leadingIcon = { Icon(Icons.Filled.AudioFile, null, tint = MaterialTheme.colorScheme.primary) },
             onClick = { onDismiss(); onAudio() })
     }
 }
@@ -1178,7 +1282,7 @@ private fun MicButton(enabled: Boolean, onStart: () -> Unit, onStop: () -> Unit,
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Filled.Mic, contentDescription = "Sesli mesaj (basılı tut)", tint = Brand)
+        Icon(Icons.Filled.Mic, contentDescription = "Sesli mesaj (basılı tut)", tint = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -1221,9 +1325,9 @@ private fun PendingAttachmentPanel(att: PendingAttachment, viewModel: MessagesVi
                 )
             } else {
                 Box(
-                    Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(Brand.copy(alpha = 0.14f)),
+                    Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
-                ) { Icon(kindIcon(att.kind), contentDescription = null, tint = Brand, modifier = Modifier.size(26.dp)) }
+                ) { Icon(kindIcon(att.kind), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp)) }
             }
             if (sending) {
                 Box(Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) {
@@ -1243,10 +1347,10 @@ private fun PendingAttachmentPanel(att: PendingAttachment, viewModel: MessagesVi
         )
         Spacer(Modifier.size(8.dp))
         if (sending) {
-            CircularProgressIndicator(color = Brand, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
         } else {
             IconButton(onClick = { viewModel.sendPendingAttachment(caption) }) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Gönder", tint = Brand)
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Gönder", tint = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -1360,8 +1464,8 @@ private fun MessageBubble(
                     .clip(RoundedCornerShape(16.dp))
                     .background(
                         when {
-                            vurgulu -> Brand.copy(alpha = 0.45f)   // zıplanan mesaj kısa süre parlar
-                            isMine -> Brand
+                            vurgulu -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)   // zıplanan mesaj kısa süre parlar
+                            isMine -> MaterialTheme.colorScheme.primary
                             else -> MaterialTheme.colorScheme.surfaceVariant
                         }
                     )
@@ -1389,7 +1493,7 @@ private fun MessageBubble(
                         message.senderName,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = Brand,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(bottom = 2.dp).clickable { onSenderClick() },
                     )
                 }
@@ -1505,7 +1609,7 @@ private fun bahsetmeliMetin(message: MessageDto, viewModel: MessagesViewModel, i
         .mapNotNull { it.fullName }
         .map { "@$it" }
 
-    val vurguRengi = if (isMine) Color(0xFFD8D2FF) else Brand
+    val vurguRengi = if (isMine) Color(0xFFD8D2FF) else MaterialTheme.colorScheme.primary
     return buildAnnotatedString {
         append(metin)
         // 1) @bahsetmeler — marka rengi + kalın
@@ -1581,7 +1685,7 @@ private fun InlineAudioBubble(viewModel: MessagesViewModel, mediaId: String, isM
         }
     }
 
-    val renk = if (isMine) Color.White else Brand
+    val renk = if (isMine) Color.White else MaterialTheme.colorScheme.primary
     Row(
         Modifier.padding(horizontal = 4.dp, vertical = 4.dp).widthIn(min = 180.dp),
         verticalAlignment = Alignment.CenterVertically,

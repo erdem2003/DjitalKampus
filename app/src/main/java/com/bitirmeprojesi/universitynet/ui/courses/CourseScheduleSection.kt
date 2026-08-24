@@ -181,7 +181,7 @@ private fun SlotCard(slot: ScheduleSlotDto, canManage: Boolean, onEdit: () -> Un
 }
 
 // ── Oturum ekleme/düzenleme diyaloğu: gün çipleri + iki saat seçici + derslik ─
-// Admin paneli (DerslerScreen) de bunu kullanıyor → private DEĞİL.
+// Admin paneli (CoursesScreen) de bunu kullanıyor → private DEĞİL.
 // mevcut != null ise DÜZENLEME kipi: alanlar o oturumun değerleriyle açılır.
 @Composable
 fun ScheduleSlotCreateDialog(

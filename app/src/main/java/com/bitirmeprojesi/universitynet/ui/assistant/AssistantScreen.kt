@@ -15,6 +15,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +59,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -70,15 +72,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.bitirmeprojesi.universitynet.R
 import com.bitirmeprojesi.universitynet.ui.meeting.aramaViewModel
+import com.bitirmeprojesi.universitynet.ui.theme.Brand
+import com.bitirmeprojesi.universitynet.ui.theme.BrandContainer
 import com.bitirmeprojesi.universitynet.ui.theme.BrandDeep
+import com.bitirmeprojesi.universitynet.ui.theme.OnTealContainer
+import com.bitirmeprojesi.universitynet.ui.theme.Teal
+import com.bitirmeprojesi.universitynet.ui.theme.TealContainer
 
 /**
  * Kampüs asistanı — tam ekran sohbet.
@@ -86,15 +96,15 @@ import com.bitirmeprojesi.universitynet.ui.theme.BrandDeep
  * Ana Sayfa başlığındaki yıldız ikonundan açılıyor; alt bara 7. sekme EKLENMEDİ
  * (üç kabukta zaten 6 sekme var, Material3 `NavigationBar` 3-5 öğe için tasarlı).
  *
- * Baloncuk stili bilerek `MessagesScreen`'e yakın: kullanıcı için bu da bir sohbet.
+ * Bubble stili bilerek `MessagesScreen`'e yakın: kullanıcı için bu da bir sohbet.
  * Fark, cevabın altındaki ARAÇ ROZETLERİ — asistanın bilgiyi nereden aldığını
  * gösteriyor ki kullanıcı uydurma ile gerçeği ayırabilsin.
  */
 @Composable
-fun AsistanScreen(
+fun AssistantScreen(
     onBack: () -> Unit,
-    vm: AsistanViewModel = hiltViewModel(),
-    sesVm: AsistanSesViewModel = hiltViewModel(),
+    vm: AssistantViewModel = hiltViewModel(),
+    sesVm: AssistantVoiceViewModel = hiltViewModel(),
 ) {
     // Arama katmanıyla AYNI örnek: "arama sürerken sesli asistan açılmasın" kuralı
     // ancak gerçek çağrı durumunu görebilirsek uygulanabilir.
@@ -130,83 +140,94 @@ fun AsistanScreen(
     // kapatınca aynı yerden devam ediliyor.
     if (sesVm.durum != SesDurumu.KAPALI) {
         BackHandler { sesVm.kapat() }
-        CanliSesEkrani(sesVm)
+        LiveVoiceScreen(sesVm)
         return
     }
 
     if (gecmisAcik) {
-        GecmisEkrani(
+        HistoryScreen(
             vm = vm,
             onKapat = { gecmisAcik = false },
             onTumunuSil = { silmeOnayi = true },
         )
     } else {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .imePadding(),
-        ) {
-            AsistanBaslik(
-                kalanHak = vm.kalanHak,
-                sesliCevap = vm.sesliCevap,
-                onBack = onBack,
-                onSesDegistir = vm::sesliCevabiDegistir,
-                onCanliMod = {
-                    if (mikrofonIzni) sesVm.sesliModuAc(aramaVm)
-                    else izinIsteyici.launch(Manifest.permission.RECORD_AUDIO)
-                },
-                onGecmis = { gecmisAcik = true },
-                onYeni = { vm.yeniKonusma() },
-            )
+        // FEAT-B-MODERN — 2026-08-24: Figma "B · Kampüs Asistanı" (64:255). Koyu zemin +
+        // bulanık marka gradyanı blob'u (eski TASARIM-C) KALDIRILDI, Figma'da yok. Sayfa artık
+        // açık `background` (#F5F5FB) üstünde iki BEYAZ blok: üstte gölgeli sabit başlık,
+        // altında mesaj listesi + hata satırı + girdi çubuğunu saran tek beyaz panel (spec
+        // yalnız "mesaj kapsayıcısı beyaz" diyor; girdi çubuğunu da aynı panele aldık ki
+        // içindeki pill'in `background` tonu bir zemine karşı görünsün — aksi halde ikisi
+        // aynı renk olup sınır kaybolurdu, bilinçli tamamlama).
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Column(Modifier.fillMaxSize().imePadding()) {
+                AssistantHeader(
+                    kalanHak = vm.kalanHak,
+                    sesliCevap = vm.sesliCevap,
+                    onBack = onBack,
+                    onSesDegistir = vm::sesliCevabiDegistir,
+                    onCanliMod = {
+                        if (mikrofonIzni) sesVm.sesliModuAc(aramaVm)
+                        else izinIsteyici.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                    onGecmis = { gecmisAcik = true },
+                    onYeni = { vm.yeniKonusma() },
+                )
 
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when {
-                    vm.yukleniyor -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                    vm.mesajlar.isEmpty() -> BosDurum(onOrnek = { vm.girdiDegisti(it) })
-                    else -> LazyColumn(
-                        state = liste,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(vm.mesajlar) { mesaj ->
-                            Baloncuk(mesaj, vm.adim, onSesiCal = vm::sesiCal)
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface),
+                ) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        when {
+                            vm.yukleniyor -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                            vm.mesajlar.isEmpty() -> EmptyState(onOrnek = { vm.girdiDegisti(it) })
+                            else -> LazyColumn(
+                                state = liste,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                items(vm.mesajlar) { mesaj ->
+                                    Bubble(mesaj, vm.adim, onSesiCal = vm::sesiCal)
+                                }
+                            }
                         }
                     }
+
+                    vm.hata?.let { mesaj ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.errorContainer)
+                                .clickable { vm.hatayiTemizle() }
+                                .padding(12.dp),
+                        ) {
+                            Text(mesaj, color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 13.sp)
+                        }
+                    }
+
+                    InputRow(
+                        metin = vm.girdi,
+                        gonderiliyor = vm.gonderiliyor,
+                        kayitYapiliyor = vm.kayitYapiliyor,
+                        kayitSaniye = vm.kayitSaniye,
+                        onDegisti = vm::girdiDegisti,
+                        onGonder = vm::gonder,
+                        onKayitBasla = {
+                            // İzin yoksa ilk basışta istenir; o sefer kayıt YAPILMAZ
+                            // (MessagesScreen'deki sesli mesajın davranışının aynısı).
+                            if (mikrofonIzni) vm.kayitBaslat()
+                            else izinIsteyici.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                        onKayitBitir = vm::kayitBitirVeGonder,
+                        onKayitIptal = vm::kayitIptal,
+                    )
                 }
             }
-
-            vm.hata?.let { mesaj ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.errorContainer)
-                        .clickable { vm.hatayiTemizle() }
-                        .padding(12.dp),
-                ) {
-                    Text(mesaj, color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 13.sp)
-                }
-            }
-
-            GirdiSatiri(
-                metin = vm.girdi,
-                gonderiliyor = vm.gonderiliyor,
-                kayitYapiliyor = vm.kayitYapiliyor,
-                kayitSaniye = vm.kayitSaniye,
-                onDegisti = vm::girdiDegisti,
-                onGonder = vm::gonder,
-                onKayitBasla = {
-                    // İzin yoksa ilk basışta istenir; o sefer kayıt YAPILMAZ
-                    // (MessagesScreen'deki sesli mesajın davranışının aynısı).
-                    if (mikrofonIzni) vm.kayitBaslat()
-                    else izinIsteyici.launch(Manifest.permission.RECORD_AUDIO)
-                },
-                onKayitBitir = vm::kayitBitirVeGonder,
-                onKayitIptal = vm::kayitIptal,
-            )
         }
     }
 
@@ -226,8 +247,14 @@ fun AsistanScreen(
 }
 
 // ── Başlık ───────────────────────────────────────────────────────────────────
+// FEAT-B-MODERN — Figma "B · Kampüs Asistanı" (64:255): koyu şerit yerine BEYAZ kapsayıcı
+// (`colorScheme.surface`) + hafif alt gölge (`0px 4px 12px rgba(41,33,89,0.06)` — proje
+// genelindeki `NotificationsScreen`/`AttendanceScreen` şeklindeki `shadow()` deseninin aynısı,
+// yalnız alpha spec'e göre 0.06). Avatar artık gradyan sparkle ikonu değil, Rehber maskotu
+// (`MaterialQnaScreen.QnaTopBar`'daki desenin küçük-ölçek varyantı — orada tam kadraj/crop,
+// burada Figma "küçük ölçekte" dediği için görsel dairenin içinde küçük ve ortalı).
 @Composable
-private fun AsistanBaslik(
+private fun AssistantHeader(
     kalanHak: Int?,
     sesliCevap: Boolean,
     onBack: () -> Unit,
@@ -236,60 +263,99 @@ private fun AsistanBaslik(
     onGecmis: () -> Unit,
     onYeni: () -> Unit,
 ) {
-    Box(
+    Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp))
-            .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary, BrandDeep)))
-            .padding(start = 6.dp, end = 6.dp, top = 26.dp, bottom = 18.dp),
+            .shadow(
+                elevation = 4.dp,
+                ambientColor = Color(0x0F292159),
+                spotColor = Color(0x0F292159),
+            )
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(start = 2.dp, end = 6.dp, top = 18.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Geri", tint = Color.White)
-            }
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Kampüs Asistanı", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                }
-                Text(
-                    // Kalan hak yalnızca AZALDIĞINDA gösteriliyor: normalde kullanıcıyı
-                    // ilgilendirmeyen bir sayıyı sürekli göstermek gereksiz gürültü.
-                    if (kalanHak != null && kalanHak <= 10) "Bugün $kalanHak soru hakkın kaldı"
-                    else "Ders programın, ödevlerin, duyurular…",
-                    color = Color.White.copy(alpha = 0.78f),
-                    fontSize = 12.sp,
-                )
-            }
-            // Canlı sesli mod (Faz 2) — kesintisiz konuşma.
-            IconButton(onClick = onCanliMod) {
-                Icon(Icons.Filled.GraphicEq, "Canlı sesli konuşma", tint = Color.White)
-            }
-            // Sesli cevap anahtarı: kütüphanede/derste sesli cevap istenmeyebilir.
-            IconButton(onClick = onSesDegistir) {
-                Icon(
-                    if (sesliCevap) Icons.AutoMirrored.Filled.VolumeUp
-                    else Icons.AutoMirrored.Filled.VolumeOff,
-                    if (sesliCevap) "Sesli cevap açık" else "Sesli cevap kapalı",
-                    tint = Color.White,
-                )
-            }
-            IconButton(onClick = onYeni) {
-                Icon(Icons.Filled.Add, "Yeni konuşma", tint = Color.White)
-            }
-            IconButton(onClick = onGecmis) {
-                Icon(Icons.Filled.History, "Geçmiş", tint = Color.White)
-            }
+        IconButton(onClick = onBack) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack, "Geri",
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Box(
+            Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(BrandContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.mascot_rehber),
+                contentDescription = null,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Kampüs Asistanı",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                // Kalan hak yalnızca AZALDIĞINDA gösteriliyor: normalde kullanıcıyı
+                // ilgilendirmeyen bir sayıyı sürekli göstermek gereksiz gürültü.
+                if (kalanHak != null && kalanHak <= 10) "Bugün $kalanHak soru hakkın kaldı"
+                else "her zaman burada",
+                color = Teal,
+                fontSize = 12.sp,
+            )
+        }
+        // Canlı sesli mod (Faz 2) — kesintisiz konuşma.
+        IconButton(onClick = onCanliMod) {
+            Icon(
+                Icons.Filled.GraphicEq, "Canlı sesli konuşma",
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        // Sesli cevap anahtarı: kütüphanede/derste sesli cevap istenmeyebilir.
+        IconButton(onClick = onSesDegistir) {
+            Icon(
+                if (sesliCevap) Icons.AutoMirrored.Filled.VolumeUp
+                else Icons.AutoMirrored.Filled.VolumeOff,
+                if (sesliCevap) "Sesli cevap açık" else "Sesli cevap kapalı",
+                tint = if (sesliCevap) MaterialTheme.colorScheme.secondary
+                       else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onYeni) {
+            Icon(
+                Icons.Filled.Add, "Yeni konuşma",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onGecmis) {
+            Icon(
+                Icons.Filled.History, "Geçmiş",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
 
-// ── Baloncuk ─────────────────────────────────────────────────────────────────
+// ── Bubble ─────────────────────────────────────────────────────────────────
+// FEAT-B-MODERN — Figma "B": asistan baloncuğu artık BEYAZ zemin + ince gölge (kenarlık
+// KALDIRILDI); kullanıcı baloncuğu dolu koyu-mor (`BrandDeep`, Figma hex `#453796`'ya en
+// yakın proje tokenı) + beyaz metin. Kuyruk köşesi 4dp → 6dp (spec'teki "küçük kuyruk").
 @Composable
-private fun Baloncuk(mesaj: AsistanMesaji, adimMetni: String?,
+private fun Bubble(mesaj: AssistantMessage, adimMetni: String?,
                      onSesiCal: (String) -> Unit = {}) {
     val benim = mesaj.rol == "user"
+    val sekil = RoundedCornerShape(
+        topStart = 18.dp, topEnd = 18.dp,
+        bottomStart = if (benim) 18.dp else 6.dp,
+        bottomEnd = if (benim) 6.dp else 18.dp,
+    )
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = if (benim) Alignment.End else Alignment.Start,
@@ -297,21 +363,31 @@ private fun Baloncuk(mesaj: AsistanMesaji, adimMetni: String?,
         Box(
             Modifier
                 .widthIn(max = 300.dp)
-                .clip(
-                    RoundedCornerShape(
-                        topStart = 18.dp, topEnd = 18.dp,
-                        bottomStart = if (benim) 18.dp else 4.dp,
-                        bottomEnd = if (benim) 4.dp else 18.dp,
-                    ),
+                .then(
+                    // Yalnız asistan tarafı gölgeli (Figma "B" spec'i: 0px 2px 8px
+                    // rgba(41,33,89,0.06)); kullanıcı baloncuğu dolu renkle zaten belirgin.
+                    if (benim) Modifier
+                    else Modifier.shadow(
+                        elevation = 2.dp,
+                        shape = sekil,
+                        ambientColor = Color(0x0F292159),
+                        spotColor = Color(0x0F292159),
+                    )
                 )
+                .clip(sekil)
                 .background(
-                    if (benim) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.surface,
+                    when {
+                        benim -> BrandDeep
+                        // Araç kullanılırken (bekliyor) bubble açık-teal bir "çalışıyor"
+                        // rozetine dönüşüyor — normal cevap baloncuğundan görsel olarak ayrılsın.
+                        mesaj.bekliyor -> TealContainer
+                        else -> MaterialTheme.colorScheme.surface
+                    },
                 )
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             if (mesaj.bekliyor) {
-                YaziyorGostergesi(adimMetni)
+                TypingIndicator(adimMetni)
             } else {
                 Text(
                     mesaj.metin,
@@ -346,14 +422,16 @@ private fun Baloncuk(mesaj: AsistanMesaji, adimMetni: String?,
                         Text("Dinle", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                     }
                 }
+                // FEAT-B-MODERN — açık-teal hap (TypingIndicator'ın "araç" chip'iyle aynı
+                // aile): surfaceVariant/onSurfaceVariant yerine TealContainer/onTealContainer.
                 mesaj.araclar.take(3).forEach { arac ->
                     Text(
-                        AsistanViewModel.aracRozeti(arac),
+                        AssistantViewModel.aracRozeti(arac),
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = OnTealContainer,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .background(TealContainer)
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
@@ -364,13 +442,15 @@ private fun Baloncuk(mesaj: AsistanMesaji, adimMetni: String?,
 
 /** Üç nokta + "şu an ne yapıyorum" metni. Metin `assistant.step` olayından geliyor. */
 @Composable
-private fun YaziyorGostergesi(adimMetni: String?) {
+private fun TypingIndicator(adimMetni: String?) {
     val gecis = rememberInfiniteTransition(label = "yaziyor")
     val alfa by gecis.animateFloat(
         initialValue = 0.3f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
         label = "alfa",
     )
+    // FEAT-B-MODERN — nokta rengi `Teal` (Figma "araç" chip'inin küçük noktası); bubble artık
+    // TealContainer zeminli olduğu için metin de onSurfaceVariant yerine spec'teki nötr gri.
     Row(verticalAlignment = Alignment.CenterVertically) {
         repeat(3) { i ->
             Box(
@@ -378,7 +458,7 @@ private fun YaziyorGostergesi(adimMetni: String?) {
                     .padding(end = 4.dp)
                     .size(7.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = if (i == 0) alfa else alfa * 0.6f)),
+                    .background(Teal.copy(alpha = if (i == 0) alfa else alfa * 0.6f)),
             )
         }
         Spacer(Modifier.width(6.dp))
@@ -392,7 +472,7 @@ private fun YaziyorGostergesi(adimMetni: String?) {
 
 // ── Boş durum + örnek sorular ────────────────────────────────────────────────
 @Composable
-private fun BosDurum(onOrnek: (String) -> Unit) {
+private fun EmptyState(onOrnek: (String) -> Unit) {
     val ornekler = listOf(
         "Bugün dersim var mı?",
         "Bu hafta hangi ödevlerim var?",
@@ -405,11 +485,18 @@ private fun BosDurum(onOrnek: (String) -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            Icons.Filled.AutoAwesome, null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(44.dp),
-        )
+        // FEAT-B-MODERN — jenerik AutoAwesome ikonu yerine Rehber maskotu, header'daki
+        // avatarla aynı görsel dil (BrandContainer daire) ama daha büyük.
+        Box(
+            Modifier.size(84.dp).clip(CircleShape).background(BrandContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.mascot_rehber),
+                contentDescription = null,
+                modifier = Modifier.size(58.dp),
+            )
+        }
         Spacer(Modifier.height(12.dp))
         Text("Kampüsle ilgili ne sormak istersin?",
              fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
@@ -420,6 +507,7 @@ private fun BosDurum(onOrnek: (String) -> Unit) {
         Spacer(Modifier.height(22.dp))
         // Örnek sorular: asistanın NE yapabildiğini anlatmanın en ucuz yolu. Dokununca
         // metin girdi kutusuna yazılıyor (hemen göndermiyor — kullanıcı düzenleyebilsin).
+        // FEAT-B-MODERN — kenarlık yerine hafif gölge (beyaz zemin baloncuklarla tutarlı).
         ornekler.forEach { soru ->
             Text(
                 soru,
@@ -427,6 +515,12 @@ private fun BosDurum(onOrnek: (String) -> Unit) {
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .padding(vertical = 4.dp)
+                    .shadow(
+                        elevation = 2.dp,
+                        shape = RoundedCornerShape(14.dp),
+                        ambientColor = Color(0x0F292159),
+                        spotColor = Color(0x0F292159),
+                    )
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surface)
                     .clickable { onOrnek(soru) }
@@ -438,7 +532,7 @@ private fun BosDurum(onOrnek: (String) -> Unit) {
 
 // ── Girdi satırı ─────────────────────────────────────────────────────────────
 @Composable
-private fun GirdiSatiri(
+private fun InputRow(
     metin: String,
     gonderiliyor: Boolean,
     kayitYapiliyor: Boolean,
@@ -487,6 +581,9 @@ private fun GirdiSatiri(
                     )
                 }
             } else {
+                // FEAT-B-MODERN — pill girdi: zemin artık `background` (#F5F5FB, InputRow'un
+                // oturduğu beyaz panelden ayrışsın diye) + kenarlıksız (Figma "B" — outline
+                // KALDIRILDI, border rengi şeffaf yapıldı).
                 OutlinedTextField(
                     value = metin,
                     onValueChange = onDegisti,
@@ -496,6 +593,14 @@ private fun GirdiSatiri(
                     maxLines = 4,
                     enabled = !gonderiliyor,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.background,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.background,
+                        disabledContainerColor = MaterialTheme.colorScheme.background,
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        disabledBorderColor = Color.Transparent,
+                    ),
                 )
             }
         }
@@ -503,6 +608,8 @@ private fun GirdiSatiri(
         Spacer(Modifier.width(8.dp))
 
         // Metin varsa GÖNDER, boşsa MİKROFON — WhatsApp kalıbı.
+        // TASARIM-C — boştayken dairesel gradyan (Brand→Teal) buton; kayıt/gönderim
+        // durumlarında düz renk (marka gradyanı yalnız "hazır" durumu vurgular).
         val yaziVar = metin.isNotBlank()
         Box(
             Modifier
@@ -510,9 +617,16 @@ private fun GirdiSatiri(
                 .clip(CircleShape)
                 .background(
                     when {
-                        kayitYapiliyor -> MaterialTheme.colorScheme.error
-                        gonderiliyor -> MaterialTheme.colorScheme.surfaceVariant
-                        else -> MaterialTheme.colorScheme.primary
+                        kayitYapiliyor -> Brush.linearGradient(
+                            listOf(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.error),
+                        )
+                        gonderiliyor -> Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.surfaceVariant,
+                                MaterialTheme.colorScheme.surfaceVariant,
+                            ),
+                        )
+                        else -> Brush.linearGradient(listOf(Brand, Teal))
                     },
                 )
                 .then(
@@ -545,7 +659,7 @@ private fun GirdiSatiri(
 
 // ── Geçmiş ───────────────────────────────────────────────────────────────────
 @Composable
-private fun GecmisEkrani(vm: AsistanViewModel, onKapat: () -> Unit, onTumunuSil: () -> Unit) {
+private fun HistoryScreen(vm: AssistantViewModel, onKapat: () -> Unit, onTumunuSil: () -> Unit) {
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
     ) {
@@ -617,7 +731,7 @@ private fun GecmisEkrani(vm: AsistanViewModel, onKapat: () -> Unit, onTumunuSil:
  * söylemek ve kapatma yolunu göstermek.
  */
 @Composable
-private fun CanliSesEkrani(sesVm: AsistanSesViewModel) {
+private fun LiveVoiceScreen(sesVm: AssistantVoiceViewModel) {
     val gecis = rememberInfiniteTransition(label = "nabiz")
     val olcek by gecis.animateFloat(
         initialValue = 0.92f, targetValue = 1.08f,

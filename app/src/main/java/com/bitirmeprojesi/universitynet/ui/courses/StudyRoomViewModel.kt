@@ -45,14 +45,14 @@ import javax.inject.Inject
  *    kaydedilmez. Bu, ders kaydından ayrıldığı en önemli nokta.
  */
 @HiltViewModel
-class CalismaOdasiViewModel @Inject constructor(
+class StudyRoomViewModel @Inject constructor(
     private val repo: MeetingRepository,
     private val auth: AuthRepository,
     private val directory: DirectoryRepository,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
-    data class KatilimciUi(
+    data class ParticipantUi(
         val kimlik: String,
         val ad: String,
         val benMiyim: Boolean,
@@ -66,7 +66,7 @@ class CalismaOdasiViewModel @Inject constructor(
     var mikrofonAcik by mutableStateOf(true); private set
     var kameraAcik by mutableStateOf(false); private set
     var yonetebilir by mutableStateOf(false); private set     // dersin öğretmeni
-    var katilimcilar by mutableStateOf<List<KatilimciUi>>(emptyList()); private set
+    var katilimcilar by mutableStateOf<List<ParticipantUi>>(emptyList()); private set
 
     /** Odaya girmeden önceki "şu an kim çalışıyor" listesi. */
     var durum by mutableStateOf<StudyRoomStatusDto?>(null); private set
@@ -160,7 +160,7 @@ class CalismaOdasiViewModel @Inject constructor(
     private fun katilimcilariTazele(r: Room) {
         val yerel = r.localParticipant
         val liste = mutableListOf(
-            KatilimciUi(
+            ParticipantUi(
                 kimlik = yerel.identity?.value.orEmpty(),
                 ad = auth.currentName()?.takeIf { it.isNotBlank() } ?: "Sen",
                 benMiyim = true,
@@ -170,7 +170,7 @@ class CalismaOdasiViewModel @Inject constructor(
         )
         r.remoteParticipants.values.forEach { p ->
             val kimlik = p.identity?.value.orEmpty()
-            liste += KatilimciUi(kimlik, ad(kimlik), false, p.isSpeaking, acikVideo(p))
+            liste += ParticipantUi(kimlik, ad(kimlik), false, p.isSpeaking, acikVideo(p))
         }
         katilimcilar = liste
     }

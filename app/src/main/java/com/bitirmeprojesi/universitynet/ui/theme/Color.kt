@@ -15,6 +15,13 @@ val OnTealContainer = Color(0xFF00382F)
 val Coral = Color(0xFFF2643D)
 val CoralContainer = Color(0xFFFFE0D6)
 val OnCoralContainer = Color(0xFF5A1500)
+// FEAT-B-MODERN — etkinlik kartı banner gradyanının açık ucu (Figma: #F2643D → #FF9A5B).
+val CoralLight = Color(0xFFFF9A5B)
+
+// FEAT-B-MODERN — Figma "B · Ders Detayı" (19:2) araç ızgarasının dördüncü aksanı (amber);
+// önceki üç container'la aynı desende (Brand/Teal/Coral + kendi On* koyu tonu).
+val AmberContainer = Color(0xFFFFF0D4)
+val OnAmberContainer = Color(0xFF6B4A00)
 
 // ── Açık tema ────────────────────────────────────────────────────────────────
 val LightBackground = Color(0xFFF5F5FB)
@@ -34,3 +41,10 @@ val DarkOnSurface = Color(0xFFE7E5F0)
 val DarkOnSurfaceVariant = Color(0xFFA9A8B6)
 val DarkOutline = Color(0xFF3A3945)
 val DarkOutlineVariant = Color(0xFF343340)
+
+// TASARIM-C — canlı ders / arama ekranları (video karo gradyanları + el kaldırma rozeti).
+// Yalnız bu üç ekranda kullanılıyor; genel renk şemasına eklenmedi çünkü marka kimliğinin
+// parçası değiller (video karosu dekoru + tek bir bildirim rozeti).
+val TealDeep = Color(0xFF0B6E62)            // video karosu gradyanı — Teal alt uç
+val CoralDeep = Color(0xFFB43F22)           // video karosu gradyanı — Coral alt uç
+val HandRaiseAmber = Color(0xFFFFB74D)      // "N kişi söz istiyor" rozeti

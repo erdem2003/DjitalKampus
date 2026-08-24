@@ -3,7 +3,9 @@ package com.bitirmeprojesi.universitynet.ui.courses
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,11 +13,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -27,7 +32,6 @@ import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -75,7 +79,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import android.widget.Toast
 import androidx.compose.ui.text.font.FontWeight
@@ -88,9 +96,20 @@ import com.bitirmeprojesi.universitynet.ui.courses.attendance.AttendanceScreen
 import com.bitirmeprojesi.universitynet.data.network.dto.AssignmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MaterialDto
 import com.bitirmeprojesi.universitynet.data.network.dto.MyCourseDto
+import com.bitirmeprojesi.universitynet.data.network.dto.ScheduleSlotDto
 import com.bitirmeprojesi.universitynet.data.network.dto.SubmissionRowDto
+import com.bitirmeprojesi.universitynet.ui.theme.AmberContainer
+import com.bitirmeprojesi.universitynet.ui.theme.Brand
+import com.bitirmeprojesi.universitynet.ui.theme.BrandContainer
+import com.bitirmeprojesi.universitynet.ui.theme.BrandDeep
+import com.bitirmeprojesi.universitynet.ui.theme.Coral
+import com.bitirmeprojesi.universitynet.ui.theme.CoralContainer
+import com.bitirmeprojesi.universitynet.ui.theme.HandRaiseAmber
+import com.bitirmeprojesi.universitynet.ui.theme.Teal
+import com.bitirmeprojesi.universitynet.ui.theme.TealContainer
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 
 /**
@@ -119,7 +138,7 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
     var dersArsiviAcik by remember { mutableStateOf(false) }
 
     soruMateryali?.let { m ->
-        MateryalSoruCevapScreen(
+        MaterialQnaScreen(
             baslik = m.title,
             materialId = m.id,
             onGeri = { soruMateryali = null },
@@ -128,7 +147,7 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
     }
 
     if (dersArsiviAcik) {
-        MateryalSoruCevapScreen(
+        MaterialQnaScreen(
             baslik = course.name,
             courseId = course.id,
             onGeri = { dersArsiviAcik = false },
@@ -147,7 +166,7 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
     // Çalışma odası kendi tam ekranı (Blok 8): video alanı sekme çerçevesine sığmaz ve
     // geri tuşu önce ODADAN çıkarmalı — CallScreen'in ayrı ekran olma gerekçesinin aynısı.
     if (section == "study") {
-        CalismaOdasiScreen(
+        StudyRoomScreen(
             courseId = course.id,
             dersAdi = "${course.code} · ${course.name}",
             onGeri = { section = null; viewModel.calismaOdasiDurumunuYukle() },
@@ -218,22 +237,28 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
                 IconButton(onClick = { if (section == null) onBack() else section = null }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
                 }
-                Column(Modifier.weight(1f)) {
-                    Text("${course.code} · ${course.name}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                    Text(
-                        when (section) {
-                            "materials" -> "Materyaller"
-                            "assignments" -> "Ödevler"
-                            "schedule" -> "Ders saatleri"
-                            "live" -> "Canlı ders"
-                            "review" -> "Ders değerlendirme"
-                            "grades" -> if (viewModel.canManage) "Not defteri" else "Notlarım"
-                            "study" -> "Çalışma odası"
-                            "quiz" -> "Çalışma soruları"
-                            else -> "${course.facultyName} · ${course.departmentName}"
-                        },
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                // FEAT-FIGMA-C — hub açıkken (section==null) bu küçük başlık kaldırıldı: aynı
+                // bilgi artık CourseHub içindeki büyük Figma başlığında (kod rozeti + ders adı)
+                // gösteriliyor; ikisini üst üste göstermek tekrar olurdu. Diğer bölümlerde
+                // (materyal/ödev/vb.) davranış DEĞİŞMEDİ.
+                if (section != null) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${course.code} · ${course.name}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                        Text(
+                            when (section) {
+                                "materials" -> "Materyaller"
+                                "assignments" -> "Ödevler"
+                                "schedule" -> "Ders saatleri"
+                                "live" -> "Canlı ders"
+                                "review" -> "Ders değerlendirme"
+                                "grades" -> if (viewModel.canManage) "Not defteri" else "Notlarım"
+                                "study" -> "Çalışma odası"
+                                "quiz" -> "Çalışma soruları"
+                                else -> "${course.facultyName} · ${course.departmentName}"
+                            },
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
@@ -250,7 +275,7 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
                 when {
                     viewModel.isLoading && section != null && viewModel.materials.isEmpty() && viewModel.assignments.isEmpty() ->
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.Center))
-                    section == null -> CourseHub(viewModel, course.schedule.orEmpty().size) {
+                    section == null -> CourseHub(course, viewModel) {
                         // "arsiv" bir BÖLÜM değil ayrı bir tam ekran (kendi kapsamı var),
                         // o yüzden `section`'a yazılmıyor.
                         if (it == "arsiv") dersArsiviAcik = true else section = it
@@ -259,7 +284,7 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
                     section == "quiz" -> QuizSection(course.id)
                     section == "grades" -> {
                         LaunchedEffect(section) { viewModel.notlariYukle() }
-                        NotDefteriSection(viewModel)
+                        NotDefteriSection(course, viewModel)
                     }
                     section == "materials" -> MaterialsTab(viewModel) { soruMateryali = it }
                     section == "schedule" -> CourseScheduleSection(course.id)
@@ -318,64 +343,311 @@ fun CourseDetailScreen(course: MyCourseDto, onBack: () -> Unit, viewModel: Cours
     }
 }
 
-// ── Hub: kartlar (Canlı ders / Saatler / Materyaller / Ödevler / Yoklama / Arşiv) ──
+// ── Hub: gradyan başlık bloğu + sıradaki ders + devam durumu + araç ızgarası ──
+// FEAT-B-MODERN — Figma "B · Ders Detayı" (19:2), açık tema. C-alternatifin (koyu, tek
+// sütun satır listesi) yerine geçti: üstte köşegen gradyanlı "hero" blok + altında beyaz
+// zeminde 2 sütunlu araç ızgarası. Kart çağrılarının SIRASI ve `onOpen` callback'leri
+// DEĞİŞMEDİ (görev kapsamı: yalnız görünüm); `CoursewareViewModel`'e yeni alan EKLENMEDİ.
+// Bilinçli sapmalar: (1) Figma'da öğretmen adı+baş harf rozeti ve "3. sınıf/Zorunlu/5 AKTS"
+// pil'leri var — `MyCourseDto` bu alanları taşımıyor, yeni bir API çağrısı bu görevin
+// kapsamı dışı → hepsi atlandı, hero alt satırında yalnız kod+fakülte+bölüm gösteriliyor.
+// (2) Figma'nın 6 kartlık sabit ızgarasındaki "Ders sohbeti" kartı atlandı — bu hub'da ona
+// karşılık gelen bir `onOpen` hedefi (ders odası sohbeti) hiç yok, icat edilmedi.
+// (3) Devamsızlık kartındaki "sınırı aşmadan N ders daha kaçırabilirsin"/"sınır %30" satırı
+// atlandı — bu veri (kişi başına sınır/kalan hak) hub'a hiç taşınmıyor (ayrı bir uçtan
+// AttendanceScreen'de geliyor, bkz. CURRENT_STATE Blok 2); yeni ağ çağrısı kapsam dışı.
 @Composable
-private fun CourseHub(viewModel: CoursewareViewModel, slotCount: Int, onOpen: (String) -> Unit) {
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Saat sayısı /courses/my yanıtından geliyor (ekstra istek yok); bölüm açılınca taze çekilir.
-        HubCard(
-            Icons.Filled.VideoCall, "Canlı ders",
-            if (viewModel.canManage) "Başlat · yoklama" else "Devam eden dersi gör",
-            Color(0xFF1B7A4B),
-        ) { onOpen("live") }
-        HubCard(Icons.Filled.Schedule, "Ders saatleri", if (slotCount > 0) "$slotCount oturum" else "Girilmemiş", Color(0xFF6A5AE0)) { onOpen("schedule") }
-        HubCard(Icons.Filled.Description, "Materyaller", "${viewModel.materials.size} materyal", Color(0xFF3949AB)) { onOpen("materials") }
-        HubCard(Icons.Filled.Assignment, "Ödevler", "${viewModel.assignments.size} ödev", Color(0xFF00897B)) { onOpen("assignments") }
-        HubCard(Icons.Filled.QrCode2, "Yoklama", viewModel.attendanceSummary ?: "Yoklama", Color(0xFFE65100)) { onOpen("attendance") }
-        // Blok 8 — kalıcı çalışma odası. Rozet LiveKit'in katılımcı listesinden geliyor
-        // (presence DEĞİL: "uygulaması açık" ile "şu an odada oturuyor" farklı şeyler).
-        HubCard(
-            Icons.Filled.Groups, "Çalışma odası",
-            when (val n = viewModel.calisanSayisi) {
-                null -> "Birlikte çalış · kayıt yok"
-                0 -> "Şu an boş · ilk giren sen ol"
-                else -> "$n kişi çalışıyor"
-            },
-            Color(0xFF00838F),
-        ) { onOpen("study") }
-        // Blok 9 — not defteri. Öğrencide ORTALAMA, öğretmende "kaç ödev okundu" değil
-        // ders ortalaması gösterilmiyor: sınıf ortalaması tek bir sayıya indirgenince
-        // öğretmen için yanıltıcı oluyor (bir kişi 0 alınca tablo yalan söylüyor).
-        HubCard(
-            Icons.Filled.Grade, "Not defteri",
-            if (viewModel.canManage) "Ödev notları · ortalamalar"
-            else viewModel.kendiNotlarim?.ortalama?.let { "Ortalaman: %${fmtNot(it)}" }
-                ?: "Notlarını gör",
-            Color(0xFF00695C),
-        ) { onOpen("grades") }
-        // F28 — ders arşivi: materyaller + hocanın onayladığı canlı ders kayıtları.
-        // "Kaçırdığın dersi sor" ifadesi bilinçli: özelliğin ne işe yaradığını
-        // "arşiv" kelimesinden çok daha iyi anlatıyor.
-        // Blok 10 — materyalden çalışma sorusu. Öğretmende onay kapısı, öğrencide çözme.
-        HubCard(
-            Icons.Filled.Quiz, "Çalışma soruları",
-            if (viewModel.canManage) "Materyalden hazırlat · onayla" else "Kendini sına",
-            Color(0xFF5E35B1),
-        ) { onOpen("quiz") }
-        HubCard(
-            Icons.Filled.AutoAwesome, "Ders arşivi",
-            "Kaçırdığın dersi sor", Color(0xFF8E24AA),
-        ) { onOpen("arsiv") }
-        // Blok 7 — anonim değerlendirme. Öğrencide "değerlendirdim mi", öğretmende
-        // katılım sayısı; eşik altındaysa sonuç GÖSTERİLMEZ (bkz. DegerlendirmeSection).
-        HubCard(
-            Icons.Filled.StarRate, "Ders değerlendirme",
-            if (viewModel.canManage) {
-                viewModel.degerlendirmeOzeti?.let { "${it.adet} değerlendirme" } ?: "Sonuçları gör"
-            } else if (viewModel.degerlendirdim) "Değerlendirdin ✓" else "Anonim, 1 dakika",
-            Color(0xFFF9A825),
-        ) { onOpen("review") }
+private fun CourseHub(course: MyCourseDto, viewModel: CoursewareViewModel, onOpen: (String) -> Unit) {
+    val slotCount = course.schedule.orEmpty().size
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        // Gradyan "hero" blok — yalnız alt köşeler yuvarlak, kenardan kenara (Figma: 142°,
+        // #6A5AE0 → #4B39C4 = primary → BrandDeep, mevcut marka tokenlarıyla birebir).
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp))
+                .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, BrandDeep)))
+                .padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 46.dp),
+        ) {
+            Text(
+                course.name, fontSize = 27.sp, fontWeight = FontWeight.Bold,
+                color = Color.White, letterSpacing = (-0.7).sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "${course.code.uppercase()} · ${course.facultyName} · ${course.departmentName}",
+                fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f),
+            )
+        }
+
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            // "Sıradaki ders" hero'nun alt kenarına biniyor — `Modifier.offset` ile (negatif
+            // `padding` Compose'da IllegalArgumentException fırlatır, kullanılamaz). offset
+            // yalnız ÇİZİMİ kaydırdığı için Column akışı bannerin ORİJİNAL yüksekliğini
+            // rezerve etmeye devam ediyor → altında ekstra bir boşluk kalıyor; bu boşluk
+            // tam da kaydırma miktarı kadar olduğundan aşağıdaki Spacer BİLEREK kaldırıldı
+            // (doğal boşluk zaten onun yerini tutuyor) — piksel-mükemmel değil ama kaza yok.
+            sonrakiOturum(course.schedule.orEmpty())?.let { (slot, etiket) ->
+                SonrakiDersBanner(etiket, slot, Modifier.offset(y = (-22).dp)) { onOpen("live") }
+            }
+
+            // "Devam durumu" — yalnız öğrenci, ve yalnız mevcut `attendanceSummary` metni
+            // "N/M katıldın" biçimindeyse (öğretmende bu metin farklı bir cümle kurar, o yüzden
+            // regex eşleşmezse kart hiç gösterilmez — sessizce yanlış sayı üretmemek için).
+            if (!viewModel.canManage) {
+                parseKatilim(viewModel.attendanceSummary)?.let { (n, t) ->
+                    DevamDurumuKarti(n, t) { onOpen("attendance") }
+                    Spacer(Modifier.height(14.dp))
+                }
+            }
+
+            Text(
+                "DERS ARAÇLARI", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.sp,
+                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+            )
+            // Figma'nın 2 sütunlu araç ızgarası — burada TÜM mevcut kartlara genellendi (spec
+            // yalnız 6 kart gösteriyordu, buradaki 10 aksiyonun hiçbiri kaldırılmadı). Renkler
+            // dört konteyner tokeninden (Brand/Teal/Coral/Amber) cyclik atanıyor; Materyaller/
+            // Ödevler/Yoklama/Not defteri/Çalışma odası Figma'daki BİREBİR renklerini koruyor.
+            val kartlar = listOf<@Composable () -> Unit>(
+                {
+                    HubCard(
+                        Icons.Filled.VideoCall, "Canlı ders",
+                        if (viewModel.canManage) "Başlat · yoklama" else "Devam eden dersi gör",
+                        CoralContainer,
+                    ) { onOpen("live") }
+                },
+                {
+                    HubCard(Icons.Filled.Schedule, "Ders saatleri", if (slotCount > 0) "$slotCount oturum" else "Girilmemiş", BrandContainer) { onOpen("schedule") }
+                },
+                {
+                    HubCard(Icons.Filled.Description, "Materyaller", "${viewModel.materials.size} materyal", BrandContainer) { onOpen("materials") }
+                },
+                {
+                    HubCard(Icons.Filled.Assignment, "Ödevler", "${viewModel.assignments.size} ödev", CoralContainer) { onOpen("assignments") }
+                },
+                {
+                    HubCard(Icons.Filled.QrCode2, "Yoklama", viewModel.attendanceSummary ?: "Yoklama", TealContainer) { onOpen("attendance") }
+                },
+                {
+                    // Blok 8 — kalıcı çalışma odası. Rozet LiveKit'in katılımcı listesinden geliyor
+                    // (presence DEĞİL: "uygulaması açık" ile "şu an odada oturuyor" farklı şeyler).
+                    HubCard(
+                        Icons.Filled.Groups, "Çalışma odası",
+                        when (val n = viewModel.calisanSayisi) {
+                            null -> "Birlikte çalış · kayıt yok"
+                            0 -> "Şu an boş · ilk giren sen ol"
+                            else -> "$n kişi çalışıyor"
+                        },
+                        BrandContainer,
+                    ) { onOpen("study") }
+                },
+                {
+                    // Blok 9 — not defteri. Öğrencide ORTALAMA, öğretmende "kaç ödev okundu" değil
+                    // ders ortalaması gösterilmiyor: sınıf ortalaması tek bir sayıya indirgenince
+                    // öğretmen için yanıltıcı oluyor (bir kişi 0 alınca tablo yalan söylüyor).
+                    HubCard(
+                        Icons.Filled.Grade, "Not defteri",
+                        if (viewModel.canManage) "Ödev notları · ortalamalar"
+                        else viewModel.kendiNotlarim?.ortalama?.let { "Ortalaman: %${fmtNot(it)}" }
+                            ?: "Notlarını gör",
+                        AmberContainer,
+                    ) { onOpen("grades") }
+                },
+                {
+                    // Blok 10 — materyalden çalışma sorusu. Öğretmende onay kapısı, öğrencide çözme.
+                    HubCard(
+                        Icons.Filled.Quiz, "Çalışma soruları",
+                        if (viewModel.canManage) "Materyalden hazırlat · onayla" else "Kendini sına",
+                        AmberContainer,
+                    ) { onOpen("quiz") }
+                },
+                {
+                    // F28 — ders arşivi: materyaller + hocanın onayladığı canlı ders kayıtları.
+                    // "Kaçırdığın dersi sor" ifadesi bilinçli: özelliğin ne işe yaradığını
+                    // "arşiv" kelimesinden çok daha iyi anlatıyor.
+                    HubCard(
+                        Icons.Filled.AutoAwesome, "Ders arşivi",
+                        "Kaçırdığın dersi sor", BrandContainer,
+                    ) { onOpen("arsiv") }
+                },
+                {
+                    // Blok 7 — anonim değerlendirme. Öğrencide "değerlendirdim mi", öğretmende
+                    // katılım sayısı; eşik altındaysa sonuç GÖSTERİLMEZ (bkz. DegerlendirmeSection).
+                    HubCard(
+                        Icons.Filled.StarRate, "Ders değerlendirme",
+                        if (viewModel.canManage) {
+                            viewModel.degerlendirmeOzeti?.let { "${it.adet} değerlendirme" } ?: "Sonuçları gör"
+                        } else if (viewModel.degerlendirdim) "Değerlendirdin ✓" else "Anonim, 1 dakika",
+                        TealContainer,
+                    ) { onOpen("review") }
+                },
+            )
+            kartlar.chunked(2).forEach { satir ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    satir.forEach { kart -> Box(Modifier.weight(1f)) { kart() } }
+                    if (satir.size == 1) Spacer(Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+            Spacer(Modifier.height(14.dp))
+        }
     }
+}
+
+/** FEAT-B-MODERN — beyaz "sıradaki ders" kartı, hero'nun alt kenarına biniyor. `course.schedule`'dan
+ * bugünden ileriye en yakın oturumu bulur; ders programsızsa (`sonrakiOturum` null) hiç çizilmez. */
+@Composable
+private fun SonrakiDersBanner(etiket: String, slot: ScheduleSlotDto, modifier: Modifier = Modifier, onKatil: () -> Unit) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .shadow(elevation = 10.dp, shape = RoundedCornerShape(22.dp), clip = false)
+            .clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(BrandContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.VideoCall, contentDescription = null, tint = Brand, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Sıradaki ders", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "$etiket ${slot.startTime.take(5)}-${slot.endTime.take(5)}" +
+                    (slot.classroom?.let { " · $it" } ?: ""),
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier
+                .shadow(elevation = 6.dp, shape = RoundedCornerShape(14.dp), clip = false)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, BrandDeep)))
+                .clickable(onClick = onKatil)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Text("Katıl", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+    }
+}
+
+/** FEAT-B-MODERN — öğrenciye özel "devamsızlık durumu" kartı: yüzde rozeti + ince ilerleme
+ * çubuğu. `attendanceSummary`'nin "N/M katıldın" biçimindeki metninden (bkz. `parseKatilim`)
+ * türetiliyor, yeni istek yok. Önceki donut (`YuzdeHalkasi`) yerine spec'teki lineer çubuk. */
+@Composable
+private fun DevamDurumuKarti(katilinan: Int, toplam: Int, onClick: () -> Unit) {
+    val yuzde = if (toplam > 0) katilinan * 100f / toplam else 0f
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .shadow(elevation = 8.dp, shape = RoundedCornerShape(22.dp), clip = false)
+            .clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Devamsızlık durumu", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(2.dp))
+                Text("$katilinan/$toplam oturuma katıldın", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Box(
+                Modifier.clip(RoundedCornerShape(14.dp)).background(TealContainer)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Text("%${yuzde.toInt()}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(
+            Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            Box(
+                Modifier.fillMaxWidth(fraction = (yuzde / 100f).coerceIn(0f, 1f)).fillMaxHeight()
+                    .clip(RoundedCornerShape(4.dp)).background(Teal),
+            )
+        }
+    }
+}
+
+/** FEAT-FIGMA-C — ince halka/donut (Canvas). Not defteri ortalaması ve devam yüzdesi
+ * ikisinde de kullanılıyor; proje genelinde ilk donut bileşeni, tek yerde tanımlı. */
+@Composable
+private fun YuzdeHalkasi(
+    yuzde: Float,
+    boyut: androidx.compose.ui.unit.Dp,
+    kalinlik: androidx.compose.ui.unit.Dp,
+    renk: Color,
+    icerik: @Composable () -> Unit,
+) {
+    val izRengi = MaterialTheme.colorScheme.surfaceVariant
+    Box(Modifier.size(boyut), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val strokePx = kalinlik.toPx()
+            drawArc(
+                color = izRengi, startAngle = -90f, sweepAngle = 360f, useCenter = false,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round),
+            )
+            drawArc(
+                color = renk, startAngle = -90f, sweepAngle = 360f * yuzde.coerceIn(0f, 1f), useCenter = false,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round),
+            )
+        }
+        icerik()
+    }
+}
+
+/** Bugünden başlayarak (dahil) 7 gün ileriye bakar, saati henüz geçmemiş en yakın oturumu
+ * döndürür. Ders programsızsa ya da saat biçimi bozuksa `null` — banner hiç gösterilmez. */
+private fun sonrakiOturum(slots: List<ScheduleSlotDto>): Pair<ScheduleSlotDto, String>? {
+    if (slots.isEmpty()) return null
+    val simdi = LocalDateTime.now()
+    val bugunGun = simdi.dayOfWeek.value - 1 // ISO: Pazartesi=1 -> 0
+    val simdiSaat = simdi.toLocalTime()
+    for (fark in 0..6) {
+        val hedefGun = (bugunGun + fark) % 7
+        val oGunkuler = slots.filter { it.dayOfWeek == hedefGun }.sortedBy { it.startTime }
+        for (slot in oGunkuler) {
+            val baslangic = runCatching { LocalTime.parse(slot.startTime.take(5)) }.getOrNull() ?: continue
+            if (fark > 0 || baslangic.isAfter(simdiSaat)) {
+                val etiket = when (fark) { 0 -> "Bugün"; 1 -> "Yarın"; else -> GUN_ADLARI[hedefGun] }
+                return slot to etiket
+            }
+        }
+    }
+    return null
+}
+
+/** "3/5 katıldın" -> (3,5). Öğretmen tarafındaki farklı metinlerle (örn. "5 yoklama")
+ * eşleşmez — bilerek: yanlış sayıyı yüzdeye çevirmektense kartı hiç göstermemeyi seçtik. */
+private fun parseKatilim(ozet: String?): Pair<Int, Int>? {
+    if (ozet == null) return null
+    val m = Regex("""^(\d+)/(\d+)\s""").find(ozet) ?: return null
+    val n = m.groupValues[1].toIntOrNull() ?: return null
+    val t = m.groupValues[2].toIntOrNull() ?: return null
+    if (t <= 0) return null
+    return n to t
+}
+
+/** Bilinen 4 konteyner tokeninden (BrandContainer/TealContainer/CoralContainer/AmberContainer)
+ * ikon rengi için koyu eşleniğini döndürür. `HubCard`'ın çağrıldığı yerlerdeki `accent` artık
+ * ikon rengi DEĞİL konteyner (açık zemin) rengi — bilinmeyen bir renk gelirse `Brand`'e düşer. */
+private fun konteynerIkonTonu(konteyner: Color): Color = when (konteyner) {
+    BrandContainer -> Brand
+    TealContainer -> Teal
+    CoralContainer -> Coral
+    AmberContainer -> HandRaiseAmber
+    else -> Brand
 }
 
 @Composable
@@ -386,23 +658,31 @@ private fun HubCard(
     accent: Color,
     onClick: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick).padding(18.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    // FEAT-B-MODERN — Figma "B · Ders Detayı" (19:2) araç ızgarası: kare-imsi beyaz kart +
+    // renkli-zeminli (radius 14) ikon rozeti + başlık/alt-metin, chevron YOK (ızgara kartları
+    // WhatsApp/iOS uygulama-karosu gibi tüm yüzeyiyle tıklanabilir). `accent` artık ikonun
+    // KENDİ rengi değil, ikon rozetinin AÇIK ZEMİN rengi (`BrandContainer` vb.) — koyu ikon
+    // tonu `konteynerIkonTonu` ile eşleniyor. Önceki "sayı rozeti" ayrımı (`sayiRozetiAyikla`)
+    // kaldırıldı: Figma'da alt-metin tek parça ("3 dosya" gibi), ayrı bir çip değil.
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .shadow(elevation = 6.dp, shape = RoundedCornerShape(20.dp), clip = false)
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onClick)
+            .padding(14.dp),
     ) {
         Box(
-            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(accent.copy(alpha = 0.15f)),
+            Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(accent),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
+            Icon(icon, contentDescription = null, tint = konteynerIkonTonu(accent), modifier = Modifier.size(20.dp))
         }
-        Spacer(Modifier.size(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(10.dp))
+        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(2.dp))
+        Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
 
@@ -986,12 +1266,12 @@ private fun PuanSatiri(etiket: String, puan: Double?) {
 // İKİ AYRI EKRAN, tek bölüm: öğretmen sınıf tablosunu, öğrenci KENDİ kartını görür.
 // Ayrım sunucuda da var (iki ayrı uç) — burada yalnız hangisinin çizileceği seçiliyor.
 @Composable
-private fun NotDefteriSection(viewModel: CoursewareViewModel) {
+private fun NotDefteriSection(course: MyCourseDto, viewModel: CoursewareViewModel) {
     if (viewModel.notYukleniyor && viewModel.notOzeti == null && viewModel.kendiNotlarim == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
-    if (viewModel.canManage) OgretmenNotTablosu(viewModel) else OgrenciNotKarti(viewModel)
+    if (viewModel.canManage) OgretmenNotTablosu(viewModel) else OgrenciNotKarti(course, viewModel)
 }
 
 @Composable
@@ -1074,74 +1354,131 @@ private fun OgretmenNotTablosu(viewModel: CoursewareViewModel) {
     }
 }
 
+// FEAT-B-MODERN — 2026-08-24: tasarım yönü C (koyu) → B (Modern, açık) değişti; bu kart
+// Figma "B · Not Defteri" (64:533) spesifikasyonuna göre yeniden çizildi (ring rengi amber→mor
+// marka rengi, ödev satırlarına kart kenarlığı, rozet boyutları). Yapı/veri kaynağı aynı kaldı.
+// Öğretmen tablosu (OgretmenNotTablosu, üstte) zaten `MaterialTheme.colorScheme.*` tokenlarını
+// kullanıyor — Figma'da bu görünüm hiç çizilmedi, o yüzden burada DOKUNULMADI (spesifikasyon gereği).
 @Composable
-private fun OgrenciNotKarti(viewModel: CoursewareViewModel) {
+private fun OgrenciNotKarti(course: MyCourseDto, viewModel: CoursewareViewModel) {
     val kart = viewModel.kendiNotlarim
     if (kart == null || kart.odevler.isEmpty()) {
         EmptyHint(Icons.Filled.Grade, "Bu derste henuz odev yok.")
         return
     }
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         item {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
+            Text("Not Defterim", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(2.dp))
+            Text("${course.name} (${course.code})", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
+        }
+        // Ortalama kartı — ortalanmış mor (marka) halka + büyük sayı. FEAT-B-MODERN.
+        item {
+            Column(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+                    .padding(vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(
-                        kart.ortalama?.let { "Ortalaman: %${fmtNot(it)}" } ?: "Henuz notun yok",
-                        fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    // Sayilmayanlari ACIKCA yaziyoruz: okunmamis odev ortalamayi dusurmuyor,
-                    // ogrenci "neden bu kadar" diye sormadan cevabi gorsun.
-                    Text(
-                        buildString {
-                            append("${kart.notlandirilan} odev notlandi")
-                            if (kart.bekleyen > 0) append(" · ${kart.bekleyen} okunmayi bekliyor")
-                            if (kart.teslimEtmedi > 0) append(" · ${kart.teslimEtmedi} teslim edilmedi")
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
+                // FEAT-B-MODERN — halka rengi amber'dan marka moru (primary = Brand #6A5AE0)'na
+                // çevrildi; arka iz rengi zaten YuzdeHalkasi içinde surfaceVariant (açık gri).
+                YuzdeHalkasi(
+                    yuzde = ((kart.ortalama ?: 0.0) / 100.0).toFloat(),
+                    boyut = 120.dp, kalinlik = 10.dp, renk = MaterialTheme.colorScheme.primary,
+                ) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            kart.ortalama?.let { fmtNot(it) } ?: "—",
+                            fontSize = 32.sp, fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            "/100", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Ağırlıklı ortalaman", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Sayilmayanlari ACIKCA yaziyoruz: okunmamis odev ortalamayi dusurmuyor,
+                // ogrenci "neden bu kadar" diye sormadan cevabi gorsun.
+                val sayilmayan = buildString {
+                    if (kart.bekleyen > 0) append("${kart.bekleyen} okunmayı bekliyor")
+                    if (kart.teslimEtmedi > 0) {
+                        if (isNotEmpty()) append(" · ")
+                        append("${kart.teslimEtmedi} teslim edilmedi")
+                    }
+                }
+                if (sayilmayan.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(sayilmayan, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
+        item {
+            Text(
+                "ÖDEVLER", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.sp,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
         items(kart.odevler, key = { it.assignmentId }) { o ->
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
+            // FEAT-B-MODERN — satır artık beyaz kart + ince kenarlık (spec: bg=surface,
+            // border≈outlineVariant, radius 15, padding 15/13); önceki sürüm `background`
+            // tonunu kullanıyordu → sayfa zeminiyle aynı renk olup kart hiç ayrışmıyordu.
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(15.dp))
+                    .padding(horizontal = 15.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(o.title, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
-                        Text(
-                            when {
-                                o.grade != null -> "Tavan ${fmtNot(o.maxPoints)} · agirlik ${fmtNot(o.weight)}"
-                                o.teslimEtti -> "Teslim edildi · henuz okunmadi"
-                                else -> "Teslim edilmedi"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        o.feedback?.let {
-                            Text(
-                                "Geri bildirim: $it",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                Column(Modifier.weight(1f)) {
+                    Text(o.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
                     Text(
-                        o.grade?.let { "${fmtNot(it)}/${fmtNot(o.maxPoints)}" } ?: "—",
-                        fontWeight = FontWeight.Bold,
-                        color = if (o.grade == null) MaterialTheme.colorScheme.onSurfaceVariant
-                                else MaterialTheme.colorScheme.primary,
+                        when {
+                            o.grade != null -> "Ağırlık ${fmtNot(o.weight)}"
+                            o.teslimEtti -> "Teslim edildi · henüz okunmadı"
+                            else -> "Teslim edilmedi"
+                        },
+                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    o.feedback?.let {
+                        Text("Geri bildirim: $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                if (o.grade != null) {
+                    // FEAT-B-MODERN — rozet metni 12sp→13sp Bold (spec).
+                    Box(
+                        Modifier.clip(RoundedCornerShape(11.dp)).background(HandRaiseAmber.copy(alpha = 0.16f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    ) {
+                        Text("${fmtNot(o.grade)}/${fmtNot(o.maxPoints)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = HandRaiseAmber)
+                    }
+                } else {
+                    // FEAT-B-MODERN — "Bekliyor" ağırlığı Bold→Medium (spec: nötr-gri, soluk).
+                    Box(
+                        Modifier.clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    ) {
+                        Text("Bekliyor", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
+        }
+        item {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Notlandırılmamış ödevler ortalamaya girmiyor.",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            )
         }
     }
 }

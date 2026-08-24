@@ -38,7 +38,7 @@ data class KullaniciDetay(
  * İki repo: AdminUserRepository (identity register/list/block) + AcademicRepository (profiller).
  */
 @HiltViewModel
-class KullanicilarViewModel @Inject constructor(
+class UsersViewModel @Inject constructor(
     private val users_: AdminUserRepository,
     private val academic: AcademicRepository,
 ) : ViewModel() {
@@ -73,18 +73,27 @@ class KullanicilarViewModel @Inject constructor(
 
     fun onQueryChange(value: String) { query = value }
 
+    // FEAT-FIGMA-C — Figma "Tümü/Öğrenci/Öğretmen/Admin" çipleri hepsinin sayısını AYNI ANDA
+    // gösteriyor; bunun için rol filtresi artık sunucu sorgusu değil MOBİLDEKİ süzgeç
+    // (aşağıdaki `filteredUsers`). Arama ile aynı fikir: liste zaten tamamı çekiliyor.
     val filteredUsers: List<UserDto>
         get() {
             val q = query.trim().lowercase()
-            if (q.isEmpty()) return users
             return users.filter { u ->
-                u.fullName.lowercase().contains(q) ||
-                    u.email.lowercase().contains(q) ||
-                    // Numaraya göre de aranabilmeli: "B2101 kim" sorusunda admin'in listeyi
-                    // elle taraması saçma olurdu.
-                    studentProfiles[u.id]?.studentNumber?.lowercase()?.contains(q) == true
+                (roleFilter == null || u.role == roleFilter) &&
+                    (q.isEmpty() ||
+                        u.fullName.lowercase().contains(q) ||
+                        u.email.lowercase().contains(q) ||
+                        // Numaraya göre de aranabilmeli: "B2101 kim" sorusunda admin'in listeyi
+                        // elle taraması saçma olurdu.
+                        studentProfiles[u.id]?.studentNumber?.lowercase()?.contains(q) == true)
             }
         }
+
+    // FEAT-FIGMA-C — çip etiketlerindeki sayılar ("Öğrenci 1104" gibi) buradan. `users` rol
+    // filtresi UYGULANMADAN çekildiği için tüm rollerin sayısı eş zamanlı ve doğru.
+    val roleCounts: Map<String, Int>
+        get() = users.groupingBy { it.role }.eachCount()
 
     /** Numarası atanmamış öğrenciler — numara artık zorunlu, eski kayıtlar görünür olmalı. */
     val numarasizOgrenciler: List<UserDto>
@@ -102,15 +111,18 @@ class KullanicilarViewModel @Inject constructor(
         }
     }
 
+    // FEAT-FIGMA-C — eskiden her tıklamada `loadUsers()`'ı YENİDEN çağırıp sunucuya gidiyordu;
+    // hem gereksiz ağ turuydu hem de aynı anda diğer rollerin sayısı bilinemiyordu (Figma dört
+    // çipi birlikte istiyor). Artık yalnız state değişiyor, süzme `filteredUsers`'da (mobilde).
     fun setFilter(role: String?) {
         roleFilter = role
-        loadUsers()
     }
 
     fun loadUsers() {
         isLoading = true; errorMessage = null
         viewModelScope.launch {
-            users_.listUsers(roleFilter)
+            // FEAT-FIGMA-C — rol filtresi olmadan TÜMÜ bir kez çekiliyor (bkz. setFilter notu).
+            users_.listUsers(null)
                 .onSuccess { users = it }
                 .onFailure { errorMessage = apiErrorMessage(it) }
             // Numara listesi AYRI serviste (academic) → ayrı çağrı. Hatası kritik değil:

@@ -33,9 +33,12 @@ class WeeklyScheduleViewModel @Inject constructor(
     /** Bugünün günü (0=Pazartesi) — listede bugünü vurgulamak için. */
     val bugun: Int = LocalDate.now().dayOfWeek.value - 1
 
-    /** Güne göre gruplanmış, gün sırasına göre; boş günler listede yok. */
+    // FEAT-FIGMA-C — Figma "C · Haftalık Program" (28:2) her hafta içi/sonu gününü gösteriyor
+    // (ders yoksa "Ders yok" satırıyla) → artık 0..6 (Pazartesi..Pazar) TÜM günler dönüyor,
+    // boş gün için boş liste geliyor. Eskiden yalnız dolu günler listeleniyordu.
+    /** Güne göre gruplanmış, Pazartesi'den Pazar'a TÜM günler (0..6); boş günde liste boş. */
     val gunlere: List<Pair<Int, List<MyScheduleDto>>>
-        get() = slots.groupBy { it.dayOfWeek }.toSortedMap().map { (gun, liste) -> gun to liste }
+        get() = (0..6).map { gun -> gun to slots.filter { it.dayOfWeek == gun }.sortedBy { it.startTime } }
 
     init { load() }
 

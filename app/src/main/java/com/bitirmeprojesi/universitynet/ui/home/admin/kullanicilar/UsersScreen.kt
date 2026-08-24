@@ -1,5 +1,7 @@
 package com.bitirmeprojesi.universitynet.ui.home.admin.kullanicilar
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,31 +15,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PersonAddAlt1
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Inbox
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,6 +52,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -63,21 +68,31 @@ import com.bitirmeprojesi.universitynet.data.network.dto.DepartmentDto
 import com.bitirmeprojesi.universitynet.data.network.dto.StudentProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.TeacherProfileDto
 import com.bitirmeprojesi.universitynet.data.network.dto.UserDto
+import com.bitirmeprojesi.universitynet.ui.common.Avatar
 import com.bitirmeprojesi.universitynet.ui.home.admin.common.AdminCoral
 import com.bitirmeprojesi.universitynet.ui.home.admin.common.AdminIndigo
-import com.bitirmeprojesi.universitynet.ui.home.admin.common.AdminTeal
-import com.bitirmeprojesi.universitynet.ui.home.admin.common.EntityCard
 import com.bitirmeprojesi.universitynet.ui.home.admin.common.PanelTopBar
 import com.bitirmeprojesi.universitynet.ui.home.admin.common.SectionEmpty
 import com.bitirmeprojesi.universitynet.ui.home.admin.common.SectionError
 import com.bitirmeprojesi.universitynet.ui.home.admin.common.SectionLoading
 import com.bitirmeprojesi.universitynet.ui.home.admin.common.SingleFieldDialog
+import com.bitirmeprojesi.universitynet.ui.theme.Brand
+import com.bitirmeprojesi.universitynet.ui.theme.BrandDeep
+import com.bitirmeprojesi.universitynet.ui.theme.CoralContainer
+
+// FEAT-B-MODERN — Figma (64:433) "engellenmiş kullanıcı" satırı: proje paletindeki
+// `OnCoralContainer` (#5A1500, AdminUi/theme'de tanımlı) Figma'nın kullandığı #b23a17 ile
+// örtüşmüyor; zemin (`CoralContainer` = #FFE0D6) mockup'la BİREBİR aynı olduğu için o
+// KULLANILDI, yalnız metin tonu için burada YEREL bir sabit eklendi (paylaşımlı AdminUi.kt'ye
+// dokunulmadı — yalnız bu ekranda geçerli).
+private val BlockedRowBackground = Color(0xFFFFF1EE)
+private val BlockedRowText = Color(0xFFB23A17)
 
 /**
  * Kullanıcılar sekmesi — liste (rol filtreli) + öğrenci/öğretmen oluşturma (şifre kartı) + öğrenci no.
  */
 @Composable
-fun KullanicilarScreen(viewModel: KullanicilarViewModel = hiltViewModel()) {
+fun UsersScreen(viewModel: UsersViewModel = hiltViewModel()) {
     // Sekmeye her girişte taze kullanıcı listesi.
     LaunchedEffect(Unit) { viewModel.loadUsers() }
 
@@ -85,28 +100,76 @@ fun KullanicilarScreen(viewModel: KullanicilarViewModel = hiltViewModel()) {
     var studentNumberTarget by remember { mutableStateOf<UserDto?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        PanelTopBar(title = "Kullanıcılar", subtitle = "Öğrenci ve öğretmen hesapları")
+        // FEAT-B-MODERN — "+ " butonu Figma'da üst satırda (FAB DEĞİL); PanelTopBar zaten bir
+        // `actions` yuvası sunuyor (paylaşımlı bileşen yeniden yazılmadı, yuvası dolduruldu).
+        // Figma (64:433): düz `primary` zemin yerine köşegen Brand→BrandDeep gradyan
+        // (AdminHomeScreen başlık bloğuyla aynı `Brush.linearGradient` deseni).
+        PanelTopBar(
+            title = "Kullanıcılar",
+            subtitle = "Öğrenci ve öğretmen hesapları",
+            actions = {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Brush.linearGradient(listOf(Brand, BrandDeep)))
+                        .clickable { viewModel.loadDepartments(); showCreate = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = "Kullanıcı oluştur",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            },
+        )
 
-        // Rol filtresi
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            RoleChip("Tümü", viewModel.roleFilter == null) { viewModel.setFilter(null) }
-            RoleChip("Öğrenci", viewModel.roleFilter == "student") { viewModel.setFilter("student") }
-            RoleChip("Öğretmen", viewModel.roleFilter == "teacher") { viewModel.setFilter("teacher") }
-        }
-
+        // FEAT-B-MODERN — Figma: kenarlıklı kutu yerine beyaz zemin + yumuşak gölge (proje
+        // genelindeki `0x14292159` gölge deseni, bkz. AdminHomeScreen/NotificationsScreen).
+        // Odaklanınca ince `primary` kenarlık KALDI (görsel spec dışı ama odak göstergesi
+        // erişilebilirlik için faydalı — bilinçli sapma).
         // Arama: ad · e-posta · ÖĞRENCİ NUMARASI (süzme mobilde — bkz. ViewModel).
         OutlinedTextField(
             value = viewModel.query,
             onValueChange = viewModel::onQueryChange,
-            placeholder = { Text("Ad, e-posta veya öğrenci no ara") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            placeholder = { Text("İsim, e-posta veya numara ara", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedBorderColor = Color.Transparent,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .shadow(
+                    elevation = 6.dp,
+                    shape = RoundedCornerShape(14.dp),
+                    ambientColor = Color(0x14292159),
+                    spotColor = Color(0x14292159),
+                ),
         )
+
+        // FEAT-B-MODERN — 4 rol çipi (Tümü/Öğrenci/Öğretmen/Admin), hepsi kendi sayısıyla
+        // AYNI ANDA görünür (bkz. ViewModel `roleCounts` — artık sunucuya gitmiyor).
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val counts = viewModel.roleCounts
+            RoleCountChip("Tümü", viewModel.users.size, viewModel.roleFilter == null) { viewModel.setFilter(null) }
+            RoleCountChip("Öğrenci", counts["student"] ?: 0, viewModel.roleFilter == "student") { viewModel.setFilter("student") }
+            RoleCountChip("Öğretmen", counts["teacher"] ?: 0, viewModel.roleFilter == "teacher") { viewModel.setFilter("teacher") }
+            RoleCountChip("Admin", counts["admin"] ?: 0, viewModel.roleFilter == "admin") { viewModel.setFilter("admin") }
+        }
 
         // Öğrenci numarası artık zorunlu; eski kayıtlarda eksik olanlar SESSİZ kalmasın.
         val numarasiz = viewModel.numarasizOgrenciler
@@ -152,36 +215,20 @@ fun KullanicilarScreen(viewModel: KullanicilarViewModel = hiltViewModel()) {
                     SectionEmpty(Icons.Filled.Search, "\"${viewModel.query}\" ile eşleşen kullanıcı yok.")
                 else -> LazyColumn(
                     contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
                     items(viewModel.filteredUsers, key = { it.id }) { u ->
-                        val numara = viewModel.numberFor(u.id)
-                        EntityCard(
-                            icon = if (u.role == "teacher") Icons.Outlined.School else Icons.Outlined.Person,
-                            accent = if (u.role == "teacher") AdminTeal else AdminIndigo,
-                            title = if (u.isBlocked) "${u.fullName} · ENGELLİ" else u.fullName,
-                            // Öğrencide numara alt satırda: aynı adlı iki öğrenci ayırt edilebilsin.
-                            // Numarası yoksa uyarı metni — sessizce boş bırakmak eksikliği gizlerdi.
-                            subtitle = when {
-                                u.role != "student" -> "${u.email} · ${roleTr(u.role)}"
-                                numara != null -> "$numara · ${u.email}"
-                                else -> "Numarası yok · ${u.email}"
-                            },
-                            onClick = { viewModel.openDetail(u) },      // detay kartı
-                            trailing = if (u.role == "student") {
-                                { IconButton(onClick = { studentNumberTarget = u }) { Icon(Icons.Outlined.Badge, contentDescription = "Öğrenci no", tint = AdminCoral) } }
-                            } else null,
+                        val ogrenciProfil = viewModel.studentProfiles[u.id]
+                        UserRow(
+                            user = u,
+                            numara = ogrenciProfil?.studentNumber,
+                            departmentName = ogrenciProfil?.departmentName,
+                            onClick = { viewModel.openDetail(u) },      // detay kartı — davranış AYNEN korundu
+                            onEditNumber = { studentNumberTarget = u },
                         )
                     }
                 }
             }
-
-            FloatingActionButton(
-                onClick = { viewModel.loadDepartments(); showCreate = true },   // bölümleri tazele
-                containerColor = AdminIndigo,
-                contentColor = Color.White,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
-            ) { Icon(Icons.Filled.PersonAddAlt1, contentDescription = "Kullanıcı oluştur") }
         }
     }
 
@@ -201,7 +248,7 @@ fun KullanicilarScreen(viewModel: KullanicilarViewModel = hiltViewModel()) {
     }
 
     viewModel.detay?.let { d ->
-        KullaniciDetayDialog(
+        UserDetailDialog(
             detay = d,
             numara = viewModel.numberFor(d.user.id),
             onBlockToggle = { viewModel.toggleBlock(d.user) },
@@ -227,7 +274,7 @@ fun KullanicilarScreen(viewModel: KullanicilarViewModel = hiltViewModel()) {
  * (gateway aggregation değil MOBİL aggregation — projedeki mevcut desen).
  */
 @Composable
-private fun KullaniciDetayDialog(
+private fun UserDetailDialog(
     detay: KullaniciDetay,
     numara: String?,
     onBlockToggle: () -> Unit,
@@ -239,18 +286,18 @@ private fun KullaniciDetayDialog(
         title = { Text(u.fullName) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                DetaySatiri("Rol", roleTr(u.role))
-                DetaySatiri("E-posta", u.email)
-                DetaySatiri("Hesap", if (u.isBlocked) "Engelli" else "Aktif")
-                DetaySatiri("Kayıt", u.createdAt.take(10))
+                DetailRow("Rol", roleLabel(u.role))
+                DetailRow("E-posta", u.email)
+                DetailRow("Hesap", if (u.isBlocked) "Engelli" else "Aktif")
+                DetailRow("Kayıt", u.createdAt.take(10))
 
                 when {
                     detay.yukleniyor -> {
                         Spacer(Modifier.height(12.dp))
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     }
-                    detay.ogrenci != null -> OgrenciDetayi(detay.ogrenci)
-                    detay.ogretmen != null -> OgretmenDetayi(detay.ogretmen)
+                    detay.ogrenci != null -> StudentDetail(detay.ogrenci)
+                    detay.ogretmen != null -> TeacherDetail(detay.ogretmen)
                     detay.profilYok && u.role != "admin" -> {
                         Spacer(Modifier.height(12.dp))
                         Text(
@@ -264,7 +311,7 @@ private fun KullaniciDetayDialog(
                 // Liste ile detay aynı numarayı göstermeli: liste toplu uçtan, detay tekil
                 // uçtan besleniyor → ikisi ayrışırsa profil kaydı bozuk demektir.
                 if (u.role == "student" && detay.ogrenci == null && numara != null) {
-                    DetaySatiri("Öğrenci no", numara)
+                    DetailRow("Öğrenci no", numara)
                 }
             }
         },
@@ -281,28 +328,28 @@ private fun KullaniciDetayDialog(
 }
 
 @Composable
-private fun OgrenciDetayi(p: StudentProfileDto) {
+private fun StudentDetail(p: StudentProfileDto) {
     Spacer(Modifier.height(6.dp))
-    DetaySatiri("Öğrenci no", p.studentNumber)
-    DetaySatiri("Bölüm", p.departmentName ?: "—")
-    DetaySatiri("Fakülte", p.facultyName ?: "—")
-    DetaySatiri("Sınıf", p.classYear?.let { "$it. sınıf" } ?: "—")
-    p.entryYear?.let { DetaySatiri("Kayıt yılı", "$it") }
+    DetailRow("Öğrenci no", p.studentNumber)
+    DetailRow("Bölüm", p.departmentName ?: "—")
+    DetailRow("Fakülte", p.facultyName ?: "—")
+    DetailRow("Sınıf", p.classYear?.let { "$it. sınıf" } ?: "—")
+    p.entryYear?.let { DetailRow("Kayıt yılı", "$it") }
 }
 
 @Composable
-private fun OgretmenDetayi(p: TeacherProfileDto) {
+private fun TeacherDetail(p: TeacherProfileDto) {
     Spacer(Modifier.height(6.dp))
-    DetaySatiri("Ünvan", p.title ?: "—")
-    DetaySatiri("Bölüm", p.departmentName ?: "—")
-    DetaySatiri("Fakülte", p.facultyName ?: "—")
-    DetaySatiri("Ofis saati", p.officeHours ?: "—")
-    DetaySatiri("Ofis", p.officeRoom ?: "—")
-    p.bio?.takeIf { it.isNotBlank() }?.let { DetaySatiri("Hakkında", it) }
+    DetailRow("Ünvan", p.title ?: "—")
+    DetailRow("Bölüm", p.departmentName ?: "—")
+    DetailRow("Fakülte", p.facultyName ?: "—")
+    DetailRow("Ofis saati", p.officeHours ?: "—")
+    DetailRow("Ofis", p.officeRoom ?: "—")
+    p.bio?.takeIf { it.isNotBlank() }?.let { DetailRow("Hakkında", it) }
 }
 
 @Composable
-private fun DetaySatiri(etiket: String, deger: String) {
+private fun DetailRow(etiket: String, deger: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Text(etiket, style = MaterialTheme.typography.bodySmall,
              color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.4f))
@@ -314,6 +361,130 @@ private fun DetaySatiri(etiket: String, deger: String) {
 @Composable
 private fun RoleChip(label: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
+}
+
+/**
+ * FEAT-B-MODERN — Figma "Tümü 1248 / Öğrenci 1104 / …" çipi: etiket + sayı tek rozette.
+ * Seçili: `primary` zemin + `onPrimary` metin (proje `primary` token'ı zaten Brand/#6a5ae0 ile
+ * birebir — bkz. Theme.kt). Seçili değil: kenarlık YERİNE `surface` zemin + yumuşak gölge
+ * (Figma: tam pill radius 20, önceki radius 10'dan büyütüldü).
+ */
+@Composable
+private fun RoleCountChip(label: String, count: Int, selected: Boolean, onClick: () -> Unit) {
+    val container = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
+    val content = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier = Modifier
+            .then(
+                if (!selected) {
+                    Modifier.shadow(
+                        elevation = 6.dp,
+                        shape = shape,
+                        ambientColor = Color(0x14292159),
+                        spotColor = Color(0x14292159),
+                    )
+                } else Modifier,
+            )
+            .clip(shape)
+            .background(container)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("$label $count", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = content)
+    }
+}
+
+/** Rol/durum rozeti (rol adı ya da "Engelli"). `onClick` verilirse dokunulabilir (bkz. altta). */
+@Composable
+private fun RoleBadge(label: String, container: Color, content: Color, onClick: (() -> Unit)? = null) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(container)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = content)
+    }
+}
+
+/**
+ * Kullanıcı satırı — Figma "B · Admin Kullanıcılar" (64:433). Sol: paylaşımlı `Avatar`
+ * (yeniden icat edilmedi). Orta: ad + role göre değişen alt metin. Sağ: rol rozeti.
+ * Engellenmiş kullanıcıda satırın tamamı sıcak coral tona döner + rozet "Engelli" olur.
+ *
+ * FEAT-B-MODERN — Figma'da kenarlık YOK, yumuşak gölge var (proje genelindeki `0x14292159`
+ * gölge deseni); `BorderStroke`/`error` renkleri kaldırıldı, engellenmiş satır artık dosyanın
+ * başındaki `BlockedRowBackground`/`BlockedRowText` yerel sabitleriyle (Figma #fff1ee/#b23a17)
+ * boyanıyor.
+ */
+@Composable
+private fun UserRow(
+    user: UserDto,
+    numara: String?,
+    departmentName: String?,
+    onClick: () -> Unit,
+    onEditNumber: () -> Unit,
+) {
+    val blocked = user.isBlocked
+    val containerColor = if (blocked) BlockedRowBackground else MaterialTheme.colorScheme.surface
+    val shape = RoundedCornerShape(16.dp)
+
+    Card(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 6.dp,
+                shape = shape,
+                ambientColor = Color(0x14292159),
+                spotColor = Color(0x14292159),
+            ),
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Avatar(avatarMediaId = user.avatarMediaId, name = user.fullName, size = 42.dp)
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    user.fullName,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (blocked) BlockedRowText else MaterialTheme.colorScheme.onSurface,
+                )
+                // FEAT-B-MODERN — öğretmende Figma "bölüm · oda" gösteriyor ama bu bilgi TOPLU
+                // uçtan gelmiyor (yalnız openDetail'in tekil academic çağrısında); burada icat
+                // etmek yerine zaten elde olan e-postayı gösteriyoruz (veri kaybı/ek ağ turu yok).
+                val alt = when {
+                    user.role == "student" && numara != null -> "$numara · ${departmentName ?: "Bölüm yok"}"
+                    user.role == "student" -> "Numara atanmadı"
+                    else -> user.email
+                }
+                Text(alt, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.size(8.dp))
+            if (blocked) {
+                RoleBadge("Engelli", CoralContainer, BlockedRowText)
+            } else {
+                // Öğrencide rozet aynı zamanda "numara ata/düzelt" kısayolu — Figma bu ekranda
+                // ayrı bir düzenleme ikonu göstermiyor ama mevcut özelliği (numara atama)
+                // sessizce kaldırmak yerine rozete taşındı; diğer rollerde yalnız etiket.
+                RoleBadge(
+                    label = roleLabel(user.role),
+                    container = MaterialTheme.colorScheme.surfaceVariant,
+                    content = MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = if (user.role == "student") onEditNumber else null,
+                )
+            }
+        }
+    }
 }
 
 // ── Kullanıcı oluşturma diyaloğu ─────────────────────────────────────────────
@@ -434,7 +605,7 @@ private fun CredentialsDialog(cred: CreatedCredentials, onDismiss: () -> Unit) {
         title = { Text("Kullanıcı oluşturuldu") },
         text = {
             Column {
-                Text("${cred.fullName} · ${roleTr(cred.role)}", fontWeight = FontWeight.SemiBold)
+                Text("${cred.fullName} · ${roleLabel(cred.role)}", fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(12.dp))
                 CredRow("E-posta", cred.email) { clipboard.setText(AnnotatedString(cred.email)) }
                 Spacer(Modifier.height(8.dp))
@@ -462,7 +633,7 @@ private fun CredRow(label: String, value: String, onCopy: () -> Unit) {
     }
 }
 
-private fun roleTr(role: String): String = when (role) {
+private fun roleLabel(role: String): String = when (role) {
     "student" -> "Öğrenci"
     "teacher" -> "Öğretmen"
     "admin" -> "Admin"

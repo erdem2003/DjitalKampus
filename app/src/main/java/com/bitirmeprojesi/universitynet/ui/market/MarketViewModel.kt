@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Liste ekranının hangi kaynağı gösterdiği. */
-enum class MarketSekmesi { HEPSI, DERSLERIM, FAVORILER, ILANLARIM }
+enum class MarketTab { ALL, MY_COURSES, FAVORITES, MY_LISTINGS }
 
 @HiltViewModel
 class MarketViewModel @Inject constructor(
@@ -46,7 +46,7 @@ class MarketViewModel @Inject constructor(
     var kategoriler by mutableStateOf<List<CategoryDto>>(emptyList()); private set
     var derslerim by mutableStateOf<List<MyCourseDto>>(emptyList()); private set
 
-    var sekme by mutableStateOf(MarketSekmesi.HEPSI); private set
+    var sekme by mutableStateOf(MarketTab.ALL); private set
     var ilanlar by mutableStateOf<List<ListingDto>>(emptyList()); private set
     var yukleniyor by mutableStateOf(false); private set
     var dahaYukleniyor by mutableStateOf(false); private set
@@ -73,7 +73,7 @@ class MarketViewModel @Inject constructor(
     }
 
     // ── Liste ───────────────────────────────────────────────────────────────
-    fun sekmeSec(yeni: MarketSekmesi) {
+    fun sekmeSec(yeni: MarketTab) {
         if (sekme == yeni) return
         sekme = yeni
         yenile()
@@ -110,12 +110,12 @@ class MarketViewModel @Inject constructor(
 
     private suspend fun sayfaGetir(ilkSayfa: Boolean) {
         val sonuc = when (sekme) {
-            MarketSekmesi.ILANLARIM -> repo.myListings(cursor = cursor)
-            MarketSekmesi.FAVORILER -> repo.listings(cursor = cursor, favorites = true)
-            MarketSekmesi.DERSLERIM -> repo.listings(
+            MarketTab.MY_LISTINGS -> repo.myListings(cursor = cursor)
+            MarketTab.FAVORITES -> repo.listings(cursor = cursor, favorites = true)
+            MarketTab.MY_COURSES -> repo.listings(
                 cursor = cursor, courseIds = derslerim.map { it.id },
                 categoryId = kategoriFiltre, q = arama)
-            MarketSekmesi.HEPSI -> repo.listings(
+            MarketTab.ALL -> repo.listings(
                 cursor = cursor, categoryId = kategoriFiltre, q = arama)
         }
         sonuc

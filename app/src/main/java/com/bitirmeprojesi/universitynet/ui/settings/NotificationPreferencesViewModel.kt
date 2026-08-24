@@ -22,7 +22,7 @@ import javax.inject.Inject
  * dokunur ve tercihi farkında olmadan geri açar.
  */
 @HiltViewModel
-class BildirimTercihleriViewModel @Inject constructor(
+class NotificationPreferencesViewModel @Inject constructor(
     private val notifications: NotificationRepository,
 ) : ViewModel() {
 

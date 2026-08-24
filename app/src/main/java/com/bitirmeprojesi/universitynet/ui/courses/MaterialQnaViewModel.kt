@@ -14,7 +14,7 @@ import retrofit2.HttpException
 import javax.inject.Inject
 
 /** Sohbet baloncuğu. `kaynaklar` yalnız asistan mesajlarında dolu olur. */
-data class MateryalMesaji(
+data class MaterialMessage(
     val benden: Boolean,
     val metin: String,
     val kaynaklar: List<KaynakDto> = emptyList(),
@@ -23,7 +23,7 @@ data class MateryalMesaji(
 /**
  * Bir ders materyali hakkında soru-cevap (F27 RAG).
  *
- * Asistanın genel sohbetinden (`AsistanViewModel`) AYRI tutuldu: burada konuşma her zaman
+ * Asistanın genel sohbetinden (`AssistantViewModel`) AYRI tutuldu: burada konuşma her zaman
  * TEK bir dokümana bağlı ve cevabın altında kaynak sayfa rozetleri var. Aynı ViewModel'e
  * sıkıştırılsaydı "hangi moddayız" koşulu her yere yayılırdı.
  *
@@ -31,11 +31,11 @@ data class MateryalMesaji(
  * takip soruları ("peki bu nasıl çalışıyor?") bağlamı koruyor.
  */
 @HiltViewModel
-class MateryalSoruCevapViewModel @Inject constructor(
+class MaterialQnaViewModel @Inject constructor(
     private val assistant: AssistantRepository,
 ) : ViewModel() {
 
-    val mesajlar = mutableStateListOf<MateryalMesaji>()
+    val mesajlar = mutableStateListOf<MaterialMessage>()
 
     var girdi by mutableStateOf("")
         private set
@@ -74,7 +74,7 @@ class MateryalSoruCevapViewModel @Inject constructor(
 
         girdi = ""
         hata = null
-        mesajlar.add(MateryalMesaji(benden = true, metin = soru))
+        mesajlar.add(MaterialMessage(benden = true, metin = soru))
         yukleniyor = true
 
         viewModelScope.launch {
@@ -84,7 +84,7 @@ class MateryalSoruCevapViewModel @Inject constructor(
                     konusmaId = cevap.conversationId
                     kalanHak = cevap.remainingToday
                     mesajlar.add(
-                        MateryalMesaji(
+                        MaterialMessage(
                             benden = false,
                             // Cevabın içindeki [K1] etiketleri kullanıcıya gösterilmiyor:
                             // rozetler zaten altta duruyor, metnin içinde de tekrarlamak
